@@ -20,11 +20,11 @@ pub enum Tool {
     Crop,
     Cut,
     MoveArea,
-    Picker,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 17] = [
+    /// Outils de la barre (la pipette est dans le choix de couleur).
+    pub const ALL: [Tool; 16] = [
         Tool::Select,
         Tool::Arrow,
         Tool::Line,
@@ -41,7 +41,6 @@ impl Tool {
         Tool::Crop,
         Tool::Cut,
         Tool::MoveArea,
-        Tool::Picker,
     ];
 
     pub fn icon(self) -> &'static str {
@@ -63,7 +62,6 @@ impl Tool {
             Tool::Crop => ICON_CROP,
             Tool::Cut => ICON_CONTENT_CUT,
             Tool::MoveArea => ICON_OPEN_WITH,
-            Tool::Picker => ICON_COLORIZE,
         }
     }
 
@@ -85,27 +83,232 @@ impl Tool {
             Tool::Crop => crate::i18n::tr("Rogner (C)"),
             Tool::Cut => crate::i18n::tr("Découper une bande (X)"),
             Tool::MoveArea => crate::i18n::tr("Déplacer une zone (D)"),
-            Tool::Picker => crate::i18n::tr("Pipette (I)"),
         }
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// Style d'une forme, et réglages mémorisés de chaque outil (gardés d'une capture à l'autre).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Style {
     pub color: [u8; 4],
     pub width: f32,
     pub filled: bool,
     pub shadow: bool,
-    pub dashed: bool,
+    /// Type de trait : continu, tirets, points, mixte, ondulé, zigzag…
+    pub line_style: LineStyle,
     pub font_size: f32,
     /// Forme de la bulle de texte.
     pub bubble: BubbleKind,
     /// Pointe de la bulle, relative au coin haut gauche de la bulle (`None` : position par défaut).
+    #[serde(skip)]
     pub tail: Option<Vec2>,
+    /// Bulle ou tampon agrandi à la main (`None` : taille du texte).
+    #[serde(skip)]
+    pub box_size: Option<Vec2>,
+    /// Flèche : pointe aux deux bouts.
+    pub arrow_both: bool,
+    /// Flèche : forme de la pointe, et allure du corps.
+    pub arrow_head: ArrowHead,
+    pub arrow_shape: ArrowShape,
+    /// Flèche et ligne : tracé droit, coudé ou courbe.
+    pub route: Route,
+    /// Flou : taille des blocs (pixels) ; loupe : grossissement.
+    pub intensity: f32,
+    /// Tampon : couleur du texte et du fond (`None` : comme la bordure / blanc translucide).
+    pub text_color: Option<[u8; 4]>,
+    pub fill_color: Option<[u8; 4]>,
+    /// Flou : forme de la zone, et effet (pixels ou flou doux).
+    pub blur_shape: AreaShape,
+    pub blur_effect: BlurEffect,
+    /// Tampon : forme du cadre.
+    pub stamp_shape: StampShape,
+    /// Tampon : inclinaison en degrés (sens des aiguilles d'une montre).
+    pub rotation: f32,
+}
+
+/// Type de trait (d'après les traits du dessin technique).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum LineStyle {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+    DashDot,
+    DashDotDot,
+    /// Trait ondulé (main levée).
+    Wavy,
+    Zigzag,
+}
+
+impl LineStyle {
+    pub const ALL: [LineStyle; 7] =
+        [LineStyle::Solid, LineStyle::Dashed, LineStyle::Dotted, LineStyle::DashDot, LineStyle::DashDotDot, LineStyle::Wavy, LineStyle::Zigzag];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LineStyle::Solid => crate::i18n::tr("Continu"),
+            LineStyle::Dashed => crate::i18n::tr("Tirets"),
+            LineStyle::Dotted => crate::i18n::tr("Points"),
+            LineStyle::DashDot => crate::i18n::tr("Mixte"),
+            LineStyle::DashDotDot => crate::i18n::tr("Mixte double"),
+            LineStyle::Wavy => crate::i18n::tr("Ondulé"),
+            LineStyle::Zigzag => crate::i18n::tr("Zigzag"),
+        }
+    }
+
+    /// Trait dont la forme (et non le motif) change : ondulé ou zigzag.
+    pub fn is_shaped(self) -> bool {
+        matches!(self, LineStyle::Wavy | LineStyle::Zigzag)
+    }
+}
+
+/// Forme d'une zone (flou).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum AreaShape {
+    #[default]
+    Rect,
+    Rounded,
+    Ellipse,
+    Circle,
+}
+
+impl AreaShape {
+    pub const ALL: [AreaShape; 4] = [AreaShape::Rect, AreaShape::Rounded, AreaShape::Ellipse, AreaShape::Circle];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AreaShape::Rect => crate::i18n::tr("Rectangle"),
+            AreaShape::Rounded => crate::i18n::tr("Arrondi"),
+            AreaShape::Ellipse => crate::i18n::tr("Ovale"),
+            AreaShape::Circle => crate::i18n::tr("Rond"),
+        }
+    }
+}
+
+/// Effet du flou.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum BlurEffect {
+    /// Pixellisation.
+    #[default]
+    Pixels,
+    /// Flou doux.
+    Smooth,
+}
+
+impl BlurEffect {
+    pub const ALL: [BlurEffect; 2] = [BlurEffect::Pixels, BlurEffect::Smooth];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BlurEffect::Pixels => crate::i18n::tr("Pixels"),
+            BlurEffect::Smooth => crate::i18n::tr("Flou doux"),
+        }
+    }
+}
+
+/// Forme du cadre d'un tampon.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum StampShape {
+    #[default]
+    Rounded,
+    Rect,
+    Oval,
+    Circle,
+    /// Étiquette à bout pointu.
+    Tag,
+}
+
+impl StampShape {
+    pub const ALL: [StampShape; 5] = [StampShape::Rounded, StampShape::Rect, StampShape::Oval, StampShape::Circle, StampShape::Tag];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            StampShape::Rounded => crate::i18n::tr("Arrondi"),
+            StampShape::Rect => crate::i18n::tr("Rectangle"),
+            StampShape::Oval => crate::i18n::tr("Ovale"),
+            StampShape::Circle => crate::i18n::tr("Rond"),
+            StampShape::Tag => crate::i18n::tr("Étiquette"),
+        }
+    }
+}
+
+/// Pointe de flèche.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ArrowHead {
+    /// Triangle plein.
+    #[default]
+    Filled,
+    /// Deux traits en V.
+    Open,
+    /// Pointe effilée à encoche.
+    Barbed,
+    /// Point rond.
+    Dot,
+}
+
+impl ArrowHead {
+    pub const ALL: [ArrowHead; 4] = [ArrowHead::Filled, ArrowHead::Open, ArrowHead::Barbed, ArrowHead::Dot];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ArrowHead::Filled => crate::i18n::tr("Pleine"),
+            ArrowHead::Open => crate::i18n::tr("Ouverte"),
+            ArrowHead::Barbed => crate::i18n::tr("Pointue"),
+            ArrowHead::Dot => crate::i18n::tr("Ronde"),
+        }
+    }
+}
+
+/// Allure du corps de la flèche.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ArrowShape {
+    /// Trait d'épaisseur constante.
+    #[default]
+    Line,
+    /// Corps qui s'élargit vers la pointe.
+    Tapered,
+    /// Grosse flèche pleine, cernée.
+    Block,
+}
+
+impl ArrowShape {
+    pub const ALL: [ArrowShape; 3] = [ArrowShape::Line, ArrowShape::Tapered, ArrowShape::Block];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ArrowShape::Line => crate::i18n::tr("Trait"),
+            ArrowShape::Tapered => crate::i18n::tr("Effilée"),
+            ArrowShape::Block => crate::i18n::tr("Bloc"),
+        }
+    }
+}
+
+/// Tracé d'une flèche ou d'une ligne.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Route {
+    #[default]
+    Straight,
+    /// À angle droit.
+    Elbow,
+    /// En arc.
+    Curve,
+}
+
+impl Route {
+    pub const ALL: [Route; 3] = [Route::Straight, Route::Elbow, Route::Curve];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Route::Straight => crate::i18n::tr("Droit"),
+            Route::Elbow => crate::i18n::tr("Coudé"),
+            Route::Curve => crate::i18n::tr("Courbe"),
+        }
+    }
 }
 
 /// Forme d'une bulle de texte.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BubbleKind {
     #[default]
     Rounded,
@@ -127,15 +330,89 @@ impl BubbleKind {
     }
 }
 
+impl Tool {
+    /// Nom stable de l'outil (clé des réglages enregistrés).
+    pub fn key(self) -> String {
+        format!("{self:?}")
+    }
+
+    pub fn from_key(k: &str) -> Option<Tool> {
+        Tool::ALL.into_iter().find(|t| t.key() == k)
+    }
+
+    /// Outil qui dessine ce type de forme (réglages proposés pour une forme sélectionnée).
+    pub fn of_kind(k: &Kind) -> Tool {
+        match k {
+            Kind::Arrow => Tool::Arrow,
+            Kind::Line => Tool::Line,
+            Kind::Rect => Tool::Rect,
+            Kind::Ellipse => Tool::Ellipse,
+            Kind::Highlight => Tool::Highlight,
+            Kind::Blur => Tool::Blur,
+            Kind::Magnifier => Tool::Magnifier,
+            Kind::Text(_) => Tool::Text,
+            Kind::Bubble(_) => Tool::Bubble,
+            Kind::Number(..) => Tool::Number,
+            Kind::Pen(_) => Tool::Pen,
+            Kind::Stamp(_) => Tool::Stamp,
+            Kind::Patch { .. } => Tool::MoveArea,
+        }
+    }
+
+    /// Options du panneau qui ont un effet sur cet outil.
+    pub fn uses_fill(self) -> bool {
+        matches!(self, Tool::Rect | Tool::Ellipse | Tool::Text)
+    }
+    /// Ordre des outils de la barre : Sélection toujours en premier, puis l'ordre choisi dans les
+    /// Paramètres (clés de `Tool::key`), puis les outils absents de cet ordre.
+    pub fn ordered(order: &[String]) -> Vec<Tool> {
+        let mut v = vec![Tool::Select];
+        for k in order {
+            if let Some(t) = Tool::from_key(k) {
+                if !v.contains(&t) {
+                    v.push(t);
+                }
+            }
+        }
+        for t in Tool::ALL {
+            if !v.contains(&t) {
+                v.push(t);
+            }
+        }
+        v
+    }
+
+    /// Outil choisi à l'ouverture de l'éditeur : le premier après Sélection.
+    pub fn default_from(order: &[String]) -> Tool {
+        Tool::ordered(order).get(1).copied().unwrap_or(Tool::Arrow)
+    }
+
+    pub fn uses_dashes(self) -> bool {
+        matches!(self, Tool::Arrow | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Pen | Tool::Magnifier)
+    }
+    pub fn uses_shadow(self) -> bool {
+        !matches!(self, Tool::Highlight | Tool::Blur | Tool::Select | Tool::Crop | Tool::Cut | Tool::MoveArea)
+    }
+    pub fn uses_width(self) -> bool {
+        matches!(self, Tool::Arrow | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Pen | Tool::Highlight | Tool::Magnifier)
+    }
+    pub fn uses_font(self) -> bool {
+        matches!(self, Tool::Text | Tool::Bubble | Tool::Number | Tool::Stamp)
+    }
+    pub fn uses_color(self) -> bool {
+        !matches!(self, Tool::Blur | Tool::Crop | Tool::Cut | Tool::MoveArea | Tool::Select)
+    }
+}
+
 impl Style {
     /// Style initial propre à chaque outil (mémorisé ensuite outil par outil).
     pub fn for_tool(t: Tool) -> Self {
         let d = Self::default();
         match t {
-            Tool::Highlight => Self { color: [255, 235, 59, 255], width: 4.0, shadow: false, ..d },
+            Tool::Highlight => Self { color: HIGHLIGHT_COLORS[0], width: 4.0, shadow: false, ..d },
             Tool::Bubble => Self { color: [30, 136, 229, 255], ..d },
-            Tool::Magnifier => Self { color: [66, 66, 66, 255], width: 3.0, ..d },
-            Tool::Blur => Self { width: 4.0, shadow: false, ..d },
+            Tool::Magnifier => Self { color: [66, 66, 66, 255], width: 3.0, intensity: 2.0, ..d },
+            Tool::Blur => Self { width: 4.0, shadow: false, intensity: 12.0, ..d },
             Tool::Text => Self { shadow: false, ..d },
             _ => d,
         }
@@ -144,7 +421,28 @@ impl Style {
 
 impl Default for Style {
     fn default() -> Self {
-        Self { color: [229, 57, 53, 255], width: 4.0, filled: false, shadow: true, dashed: false, font_size: 24.0, bubble: BubbleKind::Rounded, tail: None }
+        Self {
+            color: [229, 57, 53, 255],
+            width: 4.0,
+            filled: false,
+            shadow: true,
+            line_style: LineStyle::Solid,
+            font_size: 24.0,
+            bubble: BubbleKind::Rounded,
+            tail: None,
+            box_size: None,
+            arrow_both: false,
+            arrow_head: ArrowHead::Filled,
+            arrow_shape: ArrowShape::Line,
+            route: Route::Straight,
+            intensity: 12.0,
+            text_color: None,
+            fill_color: None,
+            blur_shape: AreaShape::Rect,
+            blur_effect: BlurEffect::Pixels,
+            stamp_shape: StampShape::Rounded,
+            rotation: 0.0,
+        }
     }
 }
 
@@ -343,14 +641,54 @@ impl Shape {
     pub fn hit(&self, p: Pos2, tol: f32) -> bool {
         let tol = tol + self.style.width / 2.0;
         match &self.kind {
-            Kind::Arrow | Kind::Line => seg_dist(p, self.a, self.b) <= tol,
+            Kind::Arrow | Kind::Line => self.path_points().windows(2).any(|w| seg_dist(p, w[0], w[1]) <= tol),
             Kind::Pen(pts) => pts.windows(2).any(|w| seg_dist(p, w[0], w[1]) <= tol),
             Kind::Rect | Kind::Ellipse if !self.style.filled => {
                 let r = self.rect();
                 r.expand(tol).contains(p) && !r.shrink(tol).contains(p)
                     || (matches!(self.kind, Kind::Ellipse) && ellipse_border_hit(r, p, tol))
             }
+            // Tampon incliné : le point est ramené dans le repère du tampon.
+            Kind::Stamp(_) if self.style.rotation.abs() > 0.1 => {
+                let r = self.rect();
+                let c = r.center();
+                let (sin, cos) = (-self.style.rotation.to_radians()).sin_cos();
+                let d = p - c;
+                let q = c + Vec2::new(d.x * cos - d.y * sin, d.x * sin + d.y * cos);
+                r.expand(tol).contains(q)
+            }
             _ => self.rect().expand(tol).contains(p),
+        }
+    }
+
+    /// Tracé d'une flèche ou d'une ligne : droit, ou coudé à angle droit (horizontal d'abord si
+    /// l'écart horizontal est le plus grand).
+    pub fn path_points(&self) -> Vec<Pos2> {
+        // Flèche effilée ou en bloc : toujours droite.
+        let straight = matches!(self.kind, Kind::Arrow) && self.style.arrow_shape != ArrowShape::Line;
+        let d = self.b - self.a;
+        match self.style.route {
+            _ if straight => vec![self.a, self.b],
+            Route::Straight => vec![self.a, self.b],
+            Route::Elbow => {
+                let corner = if d.x.abs() >= d.y.abs() { pos2(self.b.x, self.a.y) } else { pos2(self.a.x, self.b.y) };
+                vec![self.a, corner, self.b]
+            }
+            Route::Curve => {
+                // Arc (courbe de Bézier) bombé d'un quart de la longueur, du côté gauche du tracé.
+                let n = Vec2::new(d.y, -d.x) * 0.25;
+                let c = self.a + d * 0.5 + n;
+                (0..=32)
+                    .map(|i| {
+                        let t = i as f32 / 32.0;
+                        let u = 1.0 - t;
+                        pos2(
+                            u * u * self.a.x + 2.0 * u * t * c.x + t * t * self.b.x,
+                            u * u * self.a.y + 2.0 * u * t * c.y + t * t * self.b.y,
+                        )
+                    })
+                    .collect()
+            }
         }
     }
 
@@ -439,6 +777,18 @@ pub fn stamps() -> [&'static str; 10] {
         crate::i18n::tr("APRÈS"),
     ]
 }
+
+/// Palette d'origine du surligneur : couleurs pastel translucides.
+pub const HIGHLIGHT_COLORS: [[u8; 4]; 8] = [
+    [255, 241, 118, 170],
+    [174, 213, 129, 170],
+    [129, 212, 250, 170],
+    [244, 143, 177, 170],
+    [255, 204, 128, 170],
+    [206, 147, 216, 170],
+    [128, 222, 234, 170],
+    [224, 224, 224, 170],
+];
 
 pub const COLORS: [[u8; 4]; 12] = [
     [229, 57, 53, 255],

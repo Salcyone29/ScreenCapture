@@ -463,9 +463,13 @@ pub fn swatch(ui: &mut Ui, color: Color32, selected: bool) -> Response {
         if selected {
             ui.painter().circle_stroke(c, 13.0, Stroke::new(2.0_f32, p.primary));
         }
-        if color.a() < 255 {
+        if color.a() == 0 {
+            // Transparent : disque blanc barré.
             ui.painter().circle_filled(c, 10.0, Color32::WHITE);
             ui.painter().line_segment([c + Vec2::new(-7.0, 7.0), c + Vec2::new(7.0, -7.0)], Stroke::new(2.0_f32, Color32::from_rgb(220, 50, 50)));
+        } else if color.a() < 255 {
+            // Translucide : la couleur telle qu'elle apparaît sur du blanc.
+            ui.painter().circle_filled(c, 10.0, Color32::WHITE);
         }
         ui.painter().circle(c, 10.0, color, Stroke::new(1.0_f32, p.outline_variant));
     }
@@ -531,4 +535,160 @@ pub fn confirm_dialog(ctx: &egui::Context, id: &str, icon: &str, title: &str, bo
         answer = Some(false);
     }
     answer
+}
+
+/// Sélecteur de couleur en deux colonnes : à gauche l'aperçu, le dégradé (saturation et
+/// luminosité), la teinte et la transparence ; à droite le code hexadécimal, R, V, B, A et, si
+/// `pipette` est donné, le bouton de la pipette (mis à vrai quand il est cliqué).
+/// Renvoie vrai quand la couleur a changé.
+pub fn color_chooser(ui: &mut Ui, id: &str, color: &mut [u8; 4], pipette: Option<&mut bool>) -> bool {
+    use egui::ecolor::{Hsva, HsvaGamma};
+    let p = palette(ui.ctx());
+    let id = Id::new(("color_chooser", id));
+    // Teinte et saturation gardées entre deux images (un gris n'a pas de teinte propre).
+    let mut hsv: HsvaGamma = ui
+        .data(|d| d.get_temp::<(HsvaGamma, [u8; 4])>(id))
+        .filter(|(_, c)| c == color)
+        .map(|(h, _)| h)
+        .unwrap_or_else(|| HsvaGamma::from(Hsva::from_srgba_unmultiplied(*color)));
+    let before = *color;
+    let w = 200.0;
+    let mut out = *color;
+
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            // Aperçu.
+            let (r, _) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::hover());
+            egui::widgets::color_picker::show_color_at(ui.painter(), Color32::from_rgba_unmultiplied(color[0], color[1], color[2], color[3]), r);
+            ui.painter().rect_stroke(r, 4.0, Stroke::new(1.0_f32, p.outline_variant), StrokeKind::Inside);
+
+            // Dégradé saturation (x) × luminosité (y).
+            let (r, resp) = ui.allocate_exact_size(Vec2::new(w, w), Sense::click_and_drag());
+            let n = 24;
+            let mut mesh = egui::Mesh::default();
+            for j in 0..=n {
+                for i in 0..=n {
+                    let (fx, fy) = (i as f32 / n as f32, j as f32 / n as f32);
+                    let c: Color32 = HsvaGamma { h: hsv.h, s: fx, v: 1.0 - fy, a: 1.0 }.into();
+                    mesh.colored_vertex(egui::pos2(r.left() + fx * r.width(), r.top() + fy * r.height()), c);
+                }
+            }
+            for j in 0..n {
+                for i in 0..n {
+                    let k = (j * (n + 1) + i) as u32;
+                    mesh.add_triangle(k, k + 1, k + n as u32 + 1);
+                    mesh.add_triangle(k + 1, k + n as u32 + 2, k + n as u32 + 1);
+                }
+            }
+            ui.painter().add(egui::Shape::mesh(mesh));
+            ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0_f32, p.outline_variant), StrokeKind::Inside);
+            if let Some(pos) = resp.interact_pointer_pos() {
+                hsv.s = ((pos.x - r.left()) / r.width()).clamp(0.0, 1.0);
+                hsv.v = 1.0 - ((pos.y - r.top()) / r.height()).clamp(0.0, 1.0);
+            }
+            let knob = egui::pos2(r.left() + hsv.s * r.width(), r.top() + (1.0 - hsv.v) * r.height());
+            ui.painter().circle_stroke(knob, 7.0, Stroke::new(2.0_f32, Color32::WHITE));
+            ui.painter().circle_stroke(knob, 8.0, Stroke::new(1.0_f32, Color32::from_black_alpha(160)));
+
+            // Teinte.
+            let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 18.0), Sense::click_and_drag());
+            let mut mesh = egui::Mesh::default();
+            let steps = 36;
+            for i in 0..=steps {
+                let f = i as f32 / steps as f32;
+                let c: Color32 = HsvaGamma { h: f, s: 1.0, v: 1.0, a: 1.0 }.into();
+                let x = r.left() + f * r.width();
+                mesh.colored_vertex(egui::pos2(x, r.top()), c);
+                mesh.colored_vertex(egui::pos2(x, r.bottom()), c);
+                if i > 0 {
+                    let k = (i * 2) as u32;
+                    mesh.add_triangle(k - 2, k - 1, k);
+                    mesh.add_triangle(k - 1, k + 1, k);
+                }
+            }
+            ui.painter().add(egui::Shape::mesh(mesh));
+            if let Some(pos) = resp.interact_pointer_pos() {
+                hsv.h = ((pos.x - r.left()) / r.width()).clamp(0.0, 1.0);
+            }
+            let x = r.left() + hsv.h * r.width();
+            ui.painter().rect_stroke(egui::Rect::from_center_size(egui::pos2(x, r.center().y), Vec2::new(6.0, r.height() + 4.0)), 2.0, Stroke::new(2.0_f32, Color32::WHITE), StrokeKind::Middle);
+
+            // Transparence (sur damier).
+            let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 18.0), Sense::click_and_drag());
+            let cell = 6.0;
+            let (cols, rows) = ((r.width() / cell).ceil() as i32, (r.height() / cell).ceil() as i32);
+            for yy in 0..rows {
+                for xx in 0..cols {
+                    let c = if (xx + yy) % 2 == 0 { Color32::from_gray(200) } else { Color32::from_gray(240) };
+                    let cr = egui::Rect::from_min_size(egui::pos2(r.left() + xx as f32 * cell, r.top() + yy as f32 * cell), Vec2::splat(cell)).intersect(r);
+                    ui.painter().rect_filled(cr, 0.0, c);
+                }
+            }
+            let mut mesh = egui::Mesh::default();
+            let opaque: Color32 = HsvaGamma { a: 1.0, ..hsv }.into();
+            for (i, a) in [(0u32, 0.0f32), (1, 1.0)] {
+                let x = r.left() + a * r.width();
+                let c = Color32::from_rgba_unmultiplied(opaque.r(), opaque.g(), opaque.b(), (a * 255.0) as u8);
+                mesh.colored_vertex(egui::pos2(x, r.top()), c);
+                mesh.colored_vertex(egui::pos2(x, r.bottom()), c);
+                let _ = i;
+            }
+            mesh.add_triangle(0, 1, 2);
+            mesh.add_triangle(1, 3, 2);
+            ui.painter().add(egui::Shape::mesh(mesh));
+            ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0_f32, p.outline_variant), StrokeKind::Inside);
+            if let Some(pos) = resp.interact_pointer_pos() {
+                hsv.a = ((pos.x - r.left()) / r.width()).clamp(0.0, 1.0);
+            }
+            let x = r.left() + hsv.a * r.width();
+            ui.painter().rect_stroke(egui::Rect::from_center_size(egui::pos2(x, r.center().y), Vec2::new(6.0, r.height() + 4.0)), 2.0, Stroke::new(2.0_f32, p.on_surface), StrokeKind::Middle);
+        });
+        out = Hsva::from(hsv).to_srgba_unmultiplied();
+
+        // Colonne de droite : valeurs exactes et pipette.
+        ui.vertical(|ui| {
+            ui.set_width(86.0);
+            ui.spacing_mut().item_spacing.y = 6.0;
+            let hex_id = id.with("hex");
+            let editing = ui.memory(|m| m.has_focus(hex_id));
+            let mut hex: String = ui
+                .data(|d| d.get_temp::<String>(hex_id))
+                .filter(|_| editing)
+                .unwrap_or_else(|| format!("#{:02X}{:02X}{:02X}", out[0], out[1], out[2]));
+            let r = ui.add(egui::TextEdit::singleline(&mut hex).id(hex_id).desired_width(80.0).hint_text("#RRVVBB"));
+            if r.changed() {
+                let h = hex.trim().trim_start_matches('#');
+                if h.len() == 6 {
+                    if let Ok(v) = u32::from_str_radix(h, 16) {
+                        out = [(v >> 16) as u8, (v >> 8) as u8, v as u8, out[3]];
+                        hsv = HsvaGamma::from(Hsva::from_srgba_unmultiplied(out));
+                    }
+                }
+            }
+            ui.data_mut(|d| d.insert_temp(hex_id, hex));
+            let mut changed_num = false;
+            for (label, i) in [("R", 0usize), ("V", 1), ("B", 2), ("A", 3)] {
+                ui.horizontal(|ui| {
+                    ui.add_sized([14.0, 20.0], egui::Label::new(egui::RichText::new(label).color(p.on_surface_variant)));
+                    if ui.add(egui::DragValue::new(&mut out[i]).range(0..=255)).changed() {
+                        changed_num = true;
+                    }
+                });
+            }
+            if changed_num {
+                hsv = HsvaGamma::from(Hsva::from_srgba_unmultiplied(out));
+            }
+            if let Some(flag) = pipette {
+                ui.add_space(6.0);
+                if icon_button(ui, egui_material_icons::icons::ICON_COLORIZE, false, crate::i18n::tr("Prendre dans l'image (I)")).clicked() {
+                    *flag = true;
+                }
+            }
+        });
+    });
+    *color = out;
+    ui.data_mut(|d| d.insert_temp(id, (hsv, out)));
+    *color != before
 }

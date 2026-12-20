@@ -51,7 +51,8 @@ Chaque outil a une touche (sans Ctrl) :
 - `V` Sélection, `A` Flèche, `L` Ligne, `R` Rectangle, `E` Ellipse, `P` Main levée.
 - `H` Surligneur, `B` Flou / pixellisation, `M` Loupe.
 - `T` Texte, `U` Bulle, `N` Numérotation, `S` Tampon.
-- `C` Rogner, `X` Découper une bande, `D` Déplacer une zone, `I` Pipette.
+- `C` Rogner, `X` Découper une bande, `D` Déplacer une zone.
+- **Pipette** : dans le choix de couleur du panneau de droite (clic sur le carré de couleur, puis « Prendre dans l'image »), ou touche `I` ; elle colore la forme sélectionnée ou l'outil en cours.
 Tenir `Maj` en traçant donne des angles de 45° (flèches, lignes) ou des formes régulières (carré, cercle).
 ## Modifier une forme
 - **Sélectionner** : outil Sélection, puis clic sur la forme. Les poignées permettent de la redimensionner.
@@ -60,7 +61,17 @@ Tenir `Maj` en traçant donne des angles de 45° (flèches, lignes) ou des forme
 - **Bulles** : quatre types (arrondie, rectangulaire, ovale, pensée) dans le panneau de droite. La **poignée de la pointe** se glisse pour l'orienter ou l'allonger sans déplacer la bulle ; « Pointe par défaut » la remet en place.
 - **Dupliquer** : `Ctrl + D`, ou le bouton « Dupliquer » du panneau de droite. Un numéro dupliqué prend le numéro suivant de la série.
 - **Modifier le contenu** : **double-clic** sur un texte, une bulle, un numéro ou un tampon (ou bouton « Modifier le contenu »). Pour un numéro, tapez la nouvelle valeur (5, e, IV… selon le style) puis `Entrée`.
-- **Couleur, épaisseur, taille du texte, remplissage, ombre, pointillés** : panneau de droite, appliqués à la forme sélectionnée, ou aux prochaines formes si rien n'est sélectionné.
+- **Couleur, épaisseur, taille du texte, remplissage, ombre, pointillés** : panneau de droite, appliqués à la forme sélectionnée, ou aux prochaines formes si rien n'est sélectionné. Seules les options utiles à l'outil sont proposées.
+- **Chaque outil garde ses réglages** (couleur comprise), y compris pour les captures suivantes : un rectangle orange reste orange, sans changer la couleur des flèches.
+- **Flèche** : forme (**trait** d'épaisseur constante, **effilée** ou **bloc**), pointe (**pleine**, **ouverte**, **pointue** ou **ronde**, à un bout ou aux deux) et tracé (**droit**, **coudé** ou **courbe**, aussi pour les lignes).
+- **Flou** et **loupe** : réglage de l'intensité du flou et du grossissement.
+- **Tampon** : couleurs du texte et du fond au choix ; bulles et tampons se **redimensionnent** avec la poignée carrée.
+- **Type de trait** : continu, tirets, points, mixte, mixte double, ondulé ou zigzag (flèches, lignes, rectangles, ellipses, main levée).
+- **Flou** : forme de la zone (rectangle, arrondi, ovale, rond) et effet (pixels ou flou doux). **Tampon** : cinq formes de cadre (arrondi, rectangle, ovale, rond, étiquette) et orientation au choix (curseur ou −30°, −15°, 0°, 15°, 30°, 90°).
+- **Découpe** : glisser verticalement retire une bande horizontale, glisser horizontalement une bande verticale.
+- **Forme active** : avec n'importe quel outil, glisser la forme sélectionnée la déplace ; un clic sur une forme la sélectionne.
+- **Capture plus récente / plus ancienne** : flèches à côté du titre (dans le sens de l'historique : à gauche les plus récentes), ou `Alt + ←` / `Alt + →`.
+- **Redimensionner** : en pourcentage, ou à une taille exacte en pixels (proportions gardées ou non, largeurs courantes) ; **Annuler** ou `Échap` referme sans rien changer.
 - **Premier plan / arrière-plan** et **supprimer** (`Suppr`) : boutons du panneau de droite.
 - **Annuler / rétablir** : `Ctrl + Z` / `Ctrl + Y`.
 ## Numéros et tampons
@@ -113,6 +124,7 @@ Les captures **épinglées** (punaise sur la vignette) et celle ouverte dans l'�
 - **Mises à jour** : recherche automatique et bouton « Rechercher maintenant ».
 - **Apparence et démarrage** : langue (français, anglais, espagnol, allemand ou celle du système), thème clair ou sombre, couleur d'accent, fermeture dans la zone de notification, démarrage réduit.
 - **Lancer au démarrage de Windows** (ou à l'ouverture de session sur Mac) : s'active ou se désactive à tout moment, même si le choix a été fait à l'installation. L'interrupteur montre l'état réel.
+- **Outils de l'éditeur** : ordre des outils de la barre ; le premier après Sélection est choisi à l'ouverture. **Couleur par défaut des outils** dans « Couleurs de l'éditeur », où chaque outil peut aussi avoir **sa propre palette** (le surligneur a des couleurs pastel translucides).
 
 # Mises à jour et version portable
 ## Mises à jour

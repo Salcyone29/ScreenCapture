@@ -51,7 +51,8 @@ Each tool has a key (without Ctrl):
 - `V` Select, `A` Arrow, `L` Line, `R` Rectangle, `E` Ellipse, `P` Freehand.
 - `H` Highlighter, `B` Blur / pixelate, `M` Magnifier.
 - `T` Text, `U` Speech bubble, `N` Numbering, `S` Stamp.
-- `C` Crop, `X` Cut out a strip, `D` Move an area, `I` Color picker.
+- `C` Crop, `X` Cut out a strip, `D` Move an area.
+- **Eyedropper**: in the colour chooser of the right panel (click the colour square, then "Pick from the image"), or the `I` key; it colours the selected shape or the current tool.
 Holding `Shift` while drawing gives 45° angles (arrows, lines) or regular shapes (square, circle).
 ## Editing a shape
 - **Select**: Select tool, then click the shape. The handles resize it.
@@ -60,7 +61,17 @@ Holding `Shift` while drawing gives 45° angles (arrows, lines) or regular shape
 - **Bubbles**: four types (rounded, rectangular, oval, thought) in the right panel. Drag the **tail handle** to point or lengthen the tail without moving the bubble; "Default tail" puts it back.
 - **Duplicate**: `Ctrl + D`, or the "Duplicate" button in the right panel. A duplicated number takes the next number in the series.
 - **Edit the content**: **double-click** a text, bubble, number or stamp (or the "Edit content" button). For a number, type the new value (5, e, IV… depending on the style) then `Enter`.
-- **Color, thickness, text size, fill, shadow, dashes**: right panel, applied to the selected shape, or to the next shapes when nothing is selected.
+- **Colour, thickness, text size, fill, shadow, dashes**: right panel, applied to the selected shape, or to the next shapes if nothing is selected. Only the options that apply to the tool are shown.
+- **Each tool keeps its settings** (colour included), also for the next captures: an orange rectangle stays orange without changing the colour of arrows.
+- **Arrow**: shape (constant-thickness **line**, **tapered** or **block**), arrowhead (**solid**, **open**, **sharp** or **round**, at one or both ends) and path (**straight**, **elbow** or **curved**, also for lines).
+- **Blur** and **magnifier**: adjustable blur strength and magnification.
+- **Stamp**: choose the text and background colours; bubbles and stamps are **resized** with the square handle.
+- **Line type**: solid, dashed, dotted, dash-dot, dash-dot-dot, wavy or zigzag (arrows, lines, rectangles, ellipses, freehand).
+- **Blur**: area shape (rectangle, rounded, oval, round) and effect (pixels or soft blur). **Stamp**: five frame shapes (rounded, rectangle, oval, round, tag) and adjustable rotation (slider or −30°, −15°, 0°, 15°, 30°, 90°).
+- **Cut**: dragging vertically removes a horizontal band, dragging horizontally a vertical band.
+- **Active shape**: with any tool, dragging the selected shape moves it; clicking a shape selects it.
+- **Newer / older capture**: arrows next to the title (same direction as the history: newest on the left), or `Alt + ←` / `Alt + →`.
+- **Resize**: by percentage, or to an exact size in pixels (proportions kept or not, common widths); **Cancel** or `Esc` closes without changing anything.
 - **Bring to front / send to back** and **delete** (`Del`): right panel buttons.
 - **Undo / redo**: `Ctrl + Z` / `Ctrl + Y`.
 ## Numbers and stamps
@@ -113,6 +124,7 @@ In Settings, ScreenCapture can delete old captures automatically:
 - **Updates**: automatic check and "Check now" button.
 - **Appearance and startup**: language (French, English, Spanish, German or the system language), light or dark theme, accent color, closing to the notification area, starting minimized.
 - **Launch when Windows starts** (or at login on Mac): turn it on or off at any time, even if it was chosen during installation. The switch shows the actual state.
+- **Editor tools**: order of the tools in the bar; the first one after Selection is chosen when the editor opens. **Default tool colour** in "Editor colours", where each tool can also have **its own palette** (the highlighter has translucent pastel colours).
 
 # Updates and portable version
 ## Updates

@@ -46,6 +46,43 @@ pub enum WsAction {
     OpenFile,
 }
 
+/// Image voisine de `path` dans son dossier, dans l'ordre de création (les images retouchées
+/// gardent leur place) : plus ancienne (`older`) ou plus récente.
+pub fn neighbor(path: &Path, older: bool) -> Option<PathBuf> {
+    let images = images_by_creation(path)?;
+    let i = images.iter().position(|p| p == path)?;
+    let j = if older { i.checked_sub(1)? } else { i + 1 };
+    images.get(j).cloned()
+}
+
+/// Position de l'image dans son dossier (1 : la plus récente) et nombre d'images.
+pub fn position(path: &Path) -> Option<(usize, usize)> {
+    let images = images_by_creation(path)?;
+    let i = images.iter().position(|p| p == path)?;
+    Some((images.len() - i, images.len()))
+}
+
+/// Images du dossier de `path`, de la plus ancienne à la plus récente (date de création).
+fn images_by_creation(path: &Path) -> Option<Vec<PathBuf>> {
+    let dir = path.parent()?;
+    let mut images: Vec<(SystemTime, PathBuf)> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let ext = p.extension()?.to_string_lossy().to_lowercase();
+            if !IMAGE_EXT.contains(&ext.as_str()) {
+                return None;
+            }
+            let meta = e.metadata().ok()?;
+            let t = meta.created().or_else(|_| meta.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+            Some((t, p))
+        })
+        .collect();
+    images.sort();
+    Some(images.into_iter().map(|(_, p)| p).collect())
+}
+
 pub struct Workspace {
     items: Vec<Item>,
     thumbs: HashMap<PathBuf, TextureHandle>,

@@ -153,6 +153,40 @@ pub struct Settings {
     pub diagnostic: bool,
     /// Nuancier de l'éditeur, modifiable dans les Paramètres.
     pub palette: Vec<[u8; 4]>,
+    /// Réglages de chaque outil de l'éditeur (couleur, épaisseur…), gardés d'une capture à l'autre.
+    pub editor_styles: std::collections::HashMap<String, crate::editor::model::Style>,
+    /// Dernier outil utilisé dans l'éditeur.
+    pub editor_tool: String,
+    /// Couleur par défaut des outils encore jamais réglés.
+    pub default_color: Option<[u8; 4]>,
+    /// Ordre des outils de l'éditeur (Sélection toujours en premier) : le premier est choisi à
+    /// l'ouverture.
+    pub tool_order: Vec<String>,
+    /// Palette propre à un outil (clé de l'outil) ; sinon la palette commune.
+    pub tool_palettes: std::collections::HashMap<String, Vec<[u8; 4]>>,
+}
+
+impl Settings {
+    /// Palette commune des outils de l'éditeur.
+    pub fn common_palette(&self) -> Vec<[u8; 4]> {
+        if self.palette.is_empty() {
+            COLORS.to_vec()
+        } else {
+            self.palette.clone()
+        }
+    }
+
+    /// Palette proposée pour un outil : la sienne, sinon celle d'origine (pastel pour le
+    /// surligneur), sinon la palette commune.
+    pub fn palette_for(&self, tool_key: &str) -> Vec<[u8; 4]> {
+        if let Some(p) = self.tool_palettes.get(tool_key).filter(|p| !p.is_empty()) {
+            return p.clone();
+        }
+        if tool_key == "Highlight" {
+            return crate::editor::model::HIGHLIGHT_COLORS.to_vec();
+        }
+        self.common_palette()
+    }
 }
 
 impl Default for Settings {
@@ -196,6 +230,11 @@ impl Default for Settings {
             effect_shadow: false,
             number_format: NumberFormat::Decimal,
             custom_stamp: String::new(),
+            editor_styles: std::collections::HashMap::new(),
+            editor_tool: String::new(),
+            default_color: None,
+            tool_order: Vec::new(),
+            tool_palettes: std::collections::HashMap::new(),
             diagnostic: false,
             palette: COLORS.to_vec(),
         }
@@ -259,5 +298,19 @@ mod tests {
         let again: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(again.after_capture, AfterCapture::OpenEditor);
         assert!(again.record_audio);
+    }
+
+    /// Palette par outil : la sienne, sinon pastel pour le surligneur, sinon la commune.
+    #[test]
+    fn palettes_par_outil() {
+        let mut s = Settings::default();
+        assert_eq!(s.palette_for("Arrow"), COLORS.to_vec());
+        assert_eq!(s.palette_for("Highlight"), crate::editor::model::HIGHLIGHT_COLORS.to_vec());
+        assert!(s.palette_for("Highlight").iter().all(|c| c[3] < 255), "surligneur translucide");
+        s.palette = vec![[1, 2, 3, 255]];
+        assert_eq!(s.palette_for("Rect"), vec![[1, 2, 3, 255]]);
+        s.tool_palettes.insert("Rect".into(), vec![[9, 9, 9, 255]]);
+        assert_eq!(s.palette_for("Rect"), vec![[9, 9, 9, 255]]);
+        assert_eq!(s.palette_for("Arrow"), vec![[1, 2, 3, 255]]);
     }
 }

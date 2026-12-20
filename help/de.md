@@ -51,7 +51,8 @@ Jedes Werkzeug hat eine Taste (ohne Strg):
 - `V` Auswahl, `A` Pfeil, `L` Linie, `R` Rechteck, `E` Ellipse, `P` Freihand.
 - `H` Textmarker, `B` Weichzeichnen / Verpixeln, `M` Lupe.
 - `T` Text, `U` Sprechblase, `N` Nummerierung, `S` Stempel.
-- `C` Zuschneiden, `X` Streifen herausschneiden, `D` Bereich verschieben, `I` Pipette.
+- `C` Zuschneiden, `X` Streifen herausschneiden, `D` Bereich verschieben.
+- **Pipette**: in der Farbauswahl des rechten Bereichs (auf das Farbfeld klicken, dann „Aus dem Bild nehmen“) oder Taste `I`; sie färbt die ausgewählte Form oder das aktuelle Werkzeug.
 Wenn Sie beim Zeichnen `Umschalt` gedrückt halten, entstehen 45°-Winkel (Pfeile, Linien) oder regelmäßige Formen (Quadrat, Kreis).
 ## Eine Form bearbeiten
 - **Auswählen**: Werkzeug Auswahl, dann auf die Form klicken. Mit den Griffen ändern Sie ihre Größe.
@@ -60,7 +61,17 @@ Wenn Sie beim Zeichnen `Umschalt` gedrückt halten, entstehen 45°-Winkel (Pfeil
 - **Sprechblasen**: vier Typen (abgerundet, rechteckig, oval, Gedanke) im rechten Bereich. Den **Griff der Spitze** ziehen, um sie auszurichten oder zu verlängern, ohne die Blase zu verschieben; „Standardspitze“ setzt sie zurück.
 - **Duplizieren**: `Strg + D` oder die Schaltfläche „Duplizieren“ im rechten Bereich. Eine duplizierte Nummer erhält die nächste Nummer der Reihe.
 - **Inhalt ändern**: **Doppelklick** auf einen Text, eine Sprechblase, eine Nummer oder einen Stempel (oder Schaltfläche „Inhalt ändern“). Bei einer Nummer den neuen Wert eingeben (5, e, IV… je nach Stil) und `Eingabe` drücken.
-- **Farbe, Stärke, Textgröße, Füllung, Schatten, gestrichelt**: rechter Bereich, angewendet auf die ausgewählte Form oder auf die nächsten Formen, wenn nichts ausgewählt ist.
+- **Farbe, Stärke, Textgröße, Füllung, Schatten, gestrichelt**: rechter Bereich, für die ausgewählte Form oder, wenn nichts ausgewählt ist, für die nächsten Formen. Es werden nur die für das Werkzeug sinnvollen Optionen angezeigt.
+- **Jedes Werkzeug behält seine Einstellungen** (auch die Farbe), auch für die nächsten Aufnahmen: Ein oranges Rechteck bleibt orange, ohne die Farbe der Pfeile zu ändern.
+- **Pfeil**: Form (**Linie** mit gleichmäßiger Stärke, **verjüngt** oder **Block**), Spitze (**gefüllt**, **offen**, **spitz** oder **rund**, an einem oder beiden Enden) und Verlauf (**gerade**, **abgewinkelt** oder **gebogen**, auch für Linien).
+- **Unschärfe** und **Lupe**: Stärke der Unschärfe und Vergrößerung einstellbar.
+- **Stempel**: Text- und Hintergrundfarbe wählbar; Sprechblasen und Stempel lassen sich mit dem quadratischen Griff **in der Größe ändern**.
+- **Linienart**: durchgehend, gestrichelt, gepunktet, Strich-Punkt, Strich-Punkt-Punkt, wellig oder Zickzack (Pfeile, Linien, Rechtecke, Ellipsen, Freihand).
+- **Unschärfe**: Form des Bereichs (Rechteck, abgerundet, oval, rund) und Effekt (Pixel oder weichzeichnen). **Stempel**: fünf Rahmenformen (abgerundet, Rechteck, oval, rund, Etikett) und einstellbare Drehung (Schieberegler oder −30°, −15°, 0°, 15°, 30°, 90°).
+- **Ausschneiden**: senkrechtes Ziehen entfernt einen waagerechten Streifen, waagerechtes Ziehen einen senkrechten.
+- **Aktive Form**: mit jedem Werkzeug verschiebt Ziehen die ausgewählte Form; ein Klick auf eine Form wählt sie aus.
+- **Neuere / ältere Aufnahme**: Pfeile neben dem Titel (in Richtung des Verlaufs: links die neuesten) oder `Alt + ←` / `Alt + →`.
+- **Größe ändern**: in Prozent oder auf eine genaue Größe in Pixeln (mit oder ohne Seitenverhältnis, übliche Breiten); **Abbrechen** oder `Esc` schließt, ohne etwas zu ändern.
 - **In den Vordergrund / in den Hintergrund** und **Löschen** (`Entf`): Schaltflächen im rechten Bereich.
 - **Rückgängig / Wiederholen**: `Strg + Z` / `Strg + Y`.
 ## Nummern und Stempel
@@ -113,6 +124,7 @@ In den Einstellungen kann ScreenCapture alte Aufnahmen automatisch löschen:
 - **Updates**: automatische Suche und Schaltfläche „Jetzt suchen“.
 - **Darstellung und Start**: Sprache (Französisch, Englisch, Spanisch, Deutsch oder die des Systems), helles oder dunkles Design, Akzentfarbe, Schließen in den Infobereich, minimiert starten.
 - **Beim Windows-Start ausführen** (bzw. bei der Anmeldung auf dem Mac): jederzeit ein- oder ausschaltbar, auch wenn es bei der Installation gewählt wurde. Der Schalter zeigt den tatsächlichen Zustand.
+- **Editor-Werkzeuge**: Reihenfolge der Werkzeuge in der Leiste; das erste nach Auswahl ist beim Öffnen aktiv. **Standardfarbe der Werkzeuge** unter „Editorfarben“, wo jedes Werkzeug auch **eine eigene Palette** haben kann (der Textmarker hat durchscheinende Pastellfarben).
 
 # Updates und portable Version
 ## Updates

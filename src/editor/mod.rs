@@ -17,10 +17,13 @@ use image::RgbaImage;
 use crate::settings::Settings;
 use crate::texture::TiledTexture;
 use crate::theme::{self, palette, ButtonKind};
-use model::{snap45, snap_square, BubbleKind, CutDir, CutEdge, Kind, NumberFormat, Shape, Style, Tool, COLORS};
+use model::{snap45, snap_square, AreaShape, ArrowHead, ArrowShape, BlurEffect, BubbleKind, CutDir, LineStyle, Route, StampShape, CutEdge, Kind, NumberFormat, Shape, Style, Tool};
 
 pub enum EditorAction {
     Close,
+    /// Capture plus récente / plus ancienne du même dossier.
+    Newer,
+    Older,
     Save,
     SaveAs,
     Copy,
@@ -40,11 +43,21 @@ enum Drag {
     Moving { idx: usize, last: Pos2 },
     Handle { idx: usize, first: bool },
     Crop { start: Pos2 },
-    Cut { start: f32 },
+    /// Découpe : point de départ ; la bande suit le sens du glisser.
+    Cut { origin: Pos2 },
     Area { start: Pos2 },
     Pan,
     /// Pointe d'une bulle déplacée (la bulle reste en place).
     Tail(usize),
+    /// Bulle ou tampon agrandi par sa poignée (coin bas droit).
+    Resize(usize),
+}
+
+#[derive(Clone, Copy)]
+struct ResizeState {
+    w: u32,
+    h: u32,
+    keep: bool,
 }
 
 pub struct Editor {
@@ -57,8 +70,14 @@ pub struct Editor {
     tool: Tool,
     style: Style,
     tool_styles: HashMap<Tool, Style>,
-    /// Vrai dès que l'utilisateur a choisi une couleur : elle s'applique alors à tous les outils.
-    color_chosen: bool,
+    /// Couleur par défaut des outils encore jamais réglés (Paramètres).
+    default_color: Option<[u8; 4]>,
+    /// Ordre des outils de la barre (Paramètres).
+    tool_order: Vec<Tool>,
+    /// Pipette en cours : le prochain clic sur l'image donne sa couleur.
+    picking: bool,
+    /// Position de l'image dans l'historique (1 : la plus récente) et nombre d'images.
+    pub nav: Option<(usize, usize)>,
     selected: Option<usize>,
     next_number: u32,
     number_format: NumberFormat,
@@ -82,7 +101,8 @@ pub struct Editor {
     cut_edge: CutEdge,
     /// Rectangle en cours de sélection par l'outil Déplacer une zone.
     area_sel: Option<Rect>,
-    resize_pct: Option<u32>,
+    /// Redimensionnement en cours de réglage : largeur, hauteur, proportions gardées.
+    resize: Option<ResizeState>,
     style_edit_open: bool,
     hover_px: Option<(u32, u32)>,
 }
@@ -100,7 +120,10 @@ impl Editor {
             tool: Tool::Arrow,
             style: Style::for_tool(Tool::Arrow),
             tool_styles: HashMap::new(),
-            color_chosen: false,
+            default_color: None,
+            tool_order: Tool::ALL.to_vec(),
+            picking: false,
+            nav: None,
             selected: None,
             next_number: 1,
             number_format: NumberFormat::Decimal,
@@ -120,7 +143,7 @@ impl Editor {
             cut_dir: CutDir::Vertical,
             cut_edge: CutEdge::Straight,
             area_sel: None,
-            resize_pct: None,
+            resize: None,
             style_edit_open: false,
             hover_px: None,
         }
@@ -131,6 +154,52 @@ impl Editor {
         let numbers: Vec<String> = self.shapes.iter().filter_map(|s| match &s.kind { Kind::Number(n, _) => Some(n.to_string()), _ => None }).collect();
         let stamps: Vec<&str> = self.shapes.iter().filter_map(|s| match &s.kind { Kind::Stamp(t) => Some(t.as_str()), _ => None }).collect();
         format!("formes={} numéros=[{}] tampons=[{}] sélection={:?} édition={:?}", self.shapes.len(), numbers.join(","), stamps.join(","), self.selected, self.editing)
+    }
+
+    /// Réglages enregistrés : style de chaque outil, dernier outil utilisé, couleur par défaut.
+    pub fn load_settings(&mut self, settings: &Settings) {
+        self.default_color = settings.default_color;
+        for (k, st) in &settings.editor_styles {
+            if let Some(t) = Tool::from_key(k) {
+                let mut st = st.clone();
+                // Surligneur réglé avant les couleurs pastel, avec une couleur opaque de l'ancienne
+                // palette : il passe à la couleur pastel translucide.
+                if t == Tool::Highlight && st.color[3] == 255 && (model::COLORS.contains(&st.color) || st.color == [255, 235, 59, 255]) {
+                    st.color = model::HIGHLIGHT_COLORS[0];
+                }
+                self.tool_styles.insert(t, st);
+            }
+        }
+        // Outil à l'ouverture : le premier de l'ordre choisi (après Sélection).
+        self.tool_order = Tool::ordered(&settings.tool_order);
+        let tool = Tool::default_from(&settings.tool_order);
+        self.tool = tool;
+        self.style = self.style_for(tool);
+    }
+
+    /// Enregistre les réglages des outils dans les paramètres (gardés pour les prochaines captures).
+    fn store_settings(&mut self, settings: &mut Settings) {
+        self.tool_styles.insert(self.tool, self.style.clone());
+        settings.editor_tool = self.tool.key();
+        for (t, st) in &self.tool_styles {
+            let st = Style { tail: None, box_size: None, ..st.clone() };
+            if settings.editor_styles.get(&t.key()) != Some(&st) {
+                settings.editor_styles.insert(t.key(), st);
+            }
+        }
+    }
+
+    /// Réglages d'un outil : ceux mémorisés, sinon ceux par défaut (couleur des Paramètres).
+    fn style_for(&self, t: Tool) -> Style {
+        self.tool_styles.get(&t).cloned().unwrap_or_else(|| {
+            let mut st = Style::for_tool(t);
+            if let Some(c) = self.default_color {
+                if t != Tool::Highlight {
+                    st.color = c;
+                }
+            }
+            st
+        })
     }
 
     pub fn title(&self) -> String {
@@ -302,18 +371,20 @@ impl Editor {
         self.fit = true;
     }
 
-    fn resize(&mut self, pct: u32) {
-        if pct == 100 || pct == 0 {
+    /// Redimensionne l'image (et ses annotations) à `w` × `h` pixels.
+    fn resize_to(&mut self, w: u32, h: u32) {
+        let (w, h) = (w.max(1), h.max(1));
+        if (w, h) == (self.base.width(), self.base.height()) {
             return;
         }
         self.commit_text();
         self.push_undo();
         self.bake_patches();
-        let k = pct as f32 / 100.0;
-        let (w, h) = (((self.base.width() as f32 * k) as u32).max(1), ((self.base.height() as f32 * k) as u32).max(1));
+        let (kx, ky) = (w as f32 / self.base.width() as f32, h as f32 / self.base.height() as f32);
+        let k = (kx + ky) / 2.0;
         let img = image::imageops::resize(&*self.base, w, h, image::imageops::FilterType::Lanczos3);
         for s in &mut self.shapes {
-            s.map_points(|p| pos2(p.x * k, p.y * k));
+            s.map_points(|p| pos2(p.x * kx, p.y * ky));
             s.style.width *= k;
             s.style.font_size *= k;
             if matches!(s.kind, Kind::Text(_) | Kind::Bubble(_) | Kind::Stamp(_)) {
@@ -373,6 +444,7 @@ impl Editor {
         let mut actions = Vec::new();
         let p = palette(ctx);
         self.shortcuts(ctx, &mut actions);
+        self.store_settings(settings);
 
         egui::TopBottomPanel::top("ed_top")
             .exact_height(64.0)
@@ -443,6 +515,9 @@ impl Editor {
         if self.cut.is_some() {
             return crate::i18n::tr("Entrée : retirer la bande • Échap : annuler");
         }
+        if self.picking {
+            return crate::i18n::tr("Pipette : cliquer sur l'image pour prendre sa couleur • Échap : annuler");
+        }
         match self.tool {
             Tool::Select => crate::i18n::tr("Cliquer pour sélectionner • Glisser pour déplacer • Suppr pour effacer"),
             Tool::Arrow | Tool::Line => crate::i18n::tr("Glisser pour tracer • Maj : angles de 45°"),
@@ -451,7 +526,6 @@ impl Editor {
             Tool::Text | Tool::Bubble => crate::i18n::tr("Cliquer pour écrire • Ctrl+Entrée ou Échap pour valider"),
             Tool::Number => crate::i18n::tr("Cliquer pour placer le numéro suivant"),
             Tool::Stamp => crate::i18n::tr("Cliquer pour apposer le tampon"),
-            Tool::Picker => crate::i18n::tr("Cliquer pour prélever une couleur"),
             Tool::Crop => crate::i18n::tr("Glisser pour définir la zone à conserver"),
             Tool::Cut => crate::i18n::tr("Glisser pour choisir la bande à retirer"),
             Tool::MoveArea => crate::i18n::tr("Glisser pour sélectionner une zone, puis la faire glisser • Suppr : la remettre en place"),
@@ -503,11 +577,20 @@ impl Editor {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context, actions: &mut Vec<EditorAction>) {
-        if self.editing.is_some() || ctx.wants_keyboard_input() {
+        if self.editing.is_some() || self.resize.is_some() || ctx.wants_keyboard_input() {
             return;
         }
-        let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
+        let (ctrl, shift, alt) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift, i.modifiers.alt));
         let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
+        // Même sens que l'historique : à gauche les plus récentes, à droite les plus anciennes.
+        if alt && pressed(Key::ArrowLeft) {
+            actions.push(EditorAction::Newer);
+            return;
+        }
+        if alt && pressed(Key::ArrowRight) {
+            actions.push(EditorAction::Older);
+            return;
+        }
         if ctrl {
             if pressed(Key::Z) {
                 if shift { self.redo() } else { self.undo() }
@@ -530,6 +613,9 @@ impl Editor {
             return;
         }
         if pressed(Key::Escape) {
+            if std::mem::take(&mut self.picking) {
+                return;
+            }
             if self.crop.take().is_none() && self.cut.take().is_none() {
                 self.selected = None;
             }
@@ -568,12 +654,15 @@ impl Editor {
             (Key::V, Tool::Select), (Key::A, Tool::Arrow), (Key::L, Tool::Line), (Key::R, Tool::Rect),
             (Key::E, Tool::Ellipse), (Key::H, Tool::Highlight), (Key::B, Tool::Blur), (Key::T, Tool::Text),
             (Key::U, Tool::Bubble), (Key::N, Tool::Number), (Key::P, Tool::Pen), (Key::M, Tool::Magnifier),
-            (Key::S, Tool::Stamp), (Key::C, Tool::Crop), (Key::X, Tool::Cut), (Key::D, Tool::MoveArea), (Key::I, Tool::Picker),
+            (Key::S, Tool::Stamp), (Key::C, Tool::Crop), (Key::X, Tool::Cut), (Key::D, Tool::MoveArea),
         ];
         for (k, t) in keys {
             if pressed(k) {
                 self.set_tool(t);
             }
+        }
+        if pressed(Key::I) {
+            self.picking = !self.picking;
         }
     }
 
@@ -582,14 +671,9 @@ impl Editor {
         if t == self.tool {
             return;
         }
-        // Épaisseur, police, etc. restent propres à chaque outil, mais la couleur
-        // courante (choisie au nuancier ou à la pipette) suit d'un outil à l'autre.
-        let color = self.style.color;
+        // Chaque outil garde ses propres réglages, couleur comprise.
         self.tool_styles.insert(self.tool, self.style.clone());
-        self.style = self.tool_styles.get(&t).cloned().unwrap_or_else(|| Style::for_tool(t));
-        if self.color_chosen {
-            self.style.color = color;
-        }
+        self.style = self.style_for(t);
         self.tool = t;
         self.crop = None;
         self.cut = None;
@@ -611,7 +695,30 @@ impl Editor {
                 title = format!("{}…", title.chars().take(33).collect::<String>());
             }
             ui.label(egui::RichText::new(title).font(theme::medium(18.0)).color(p.on_surface));
-            ui.add_space(16.0);
+            ui.add_space(8.0);
+            // Navigation dans l'historique, dans son sens : à gauche les plus récentes.
+            if let Some((pos, total)) = self.nav {
+                egui::Frame::new()
+                    .fill(p.surface_high)
+                    .corner_radius(CornerRadius::same(20))
+                    .inner_margin(Margin::symmetric(2, 0))
+                    .show(ui, |ui| {
+                        ui.horizontal_centered(|ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            ui.add_enabled_ui(pos > 1, |ui| {
+                                if theme::icon_button(ui, ICON_CHEVRON_LEFT, false, crate::i18n::tr("Capture plus récente (Alt+←)")).clicked() {
+                                    actions.push(EditorAction::Newer);
+                                }
+                            });
+                            ui.add_enabled_ui(pos < total, |ui| {
+                                if theme::icon_button(ui, ICON_CHEVRON_RIGHT, false, crate::i18n::tr("Capture plus ancienne (Alt+→)")).clicked() {
+                                    actions.push(EditorAction::Older);
+                                }
+                            });
+                        });
+                    });
+            }
+            ui.add_space(8.0);
             ui.add_enabled_ui(!self.undo.is_empty(), |ui| {
                 if theme::icon_button(ui, ICON_UNDO, false, &crate::platform::sc(crate::i18n::tr("Annuler (Ctrl+Z)"))).clicked() {
                     self.undo();
@@ -643,7 +750,7 @@ impl Editor {
                 self.rotate(true);
             }
             if theme::icon_button(ui, ICON_PHOTO_SIZE_SELECT_LARGE, false, crate::i18n::tr("Redimensionner")).clicked() {
-                self.resize_pct = Some(50);
+                self.resize = Some(ResizeState { w: self.base.width(), h: self.base.height(), keep: true });
             }
             ui.separator();
             if theme::icon_button(ui, ICON_DOCUMENT_SCANNER, false, crate::i18n::tr("Extraire le texte (OCR Windows)")).clicked() {
@@ -668,7 +775,7 @@ impl Editor {
         egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
-                for t in Tool::ALL {
+                for t in self.tool_order.clone() {
                     if theme::icon_button(ui, t.icon(), self.tool == t, t.label()).clicked() {
                         self.set_tool(t);
                     }
@@ -695,43 +802,217 @@ impl Editor {
         ui.spacing_mut().slider_width = (ui.available_width() - 76.0).max(60.0);
 
         section(ui, if self.selected.is_some() { crate::i18n::tr("Forme sélectionnée") } else { crate::i18n::tr("Style") });
+        let ptool = selected.map(|i| Tool::of_kind(&self.shapes[i].kind)).unwrap_or(self.tool);
+        if ptool.uses_color() {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-            let colors = if settings.palette.is_empty() { COLORS.to_vec() } else { settings.palette.clone() };
+            let colors = settings.palette_for(&ptool.key());
             for c in colors {
                 if theme::swatch(ui, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]), self.style.color == c)
                     .on_hover_text(if c[3] == 0 { crate::i18n::tr("Transparent") } else { "" })
                     .clicked()
                 {
                     self.style.color = c;
-                    self.color_chosen = true;
                 }
             }
+            // Couleur actuelle : ouvre le choix de couleur (teinte, transparence, pipette).
             let mut c32 = Color32::from_rgba_unmultiplied(self.style.color[0], self.style.color[1], self.style.color[2], self.style.color[3]);
-            if egui::widgets::color_picker::color_edit_button_srgba(ui, &mut c32, egui::widgets::color_picker::Alpha::OnlyBlend).changed() {
-                self.style.color = c32.to_srgba_unmultiplied();
-                self.color_chosen = true;
+            let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 26.0), Sense::click());
+            egui::widgets::color_picker::show_color_at(ui.painter(), c32, rect.shrink(1.0));
+            ui.painter().rect_stroke(rect, 4.0, Stroke::new(1.0_f32, p.outline), StrokeKind::Inside);
+            let resp = resp
+                .on_hover_text(crate::i18n::tr("Couleur actuelle : cliquer pour en choisir une autre, ou la prendre dans l'image"))
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            let popup = ui.make_persistent_id("ed_color_popup");
+            if resp.clicked() {
+                ui.memory_mut(|m| m.toggle_popup(popup));
+            }
+            let _ = &mut c32;
+            egui::popup::popup_below_widget(ui, popup, &resp, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                let mut pick = false;
+                let mut c = self.style.color;
+                if theme::color_chooser(ui, "editeur", &mut c, Some(&mut pick)) {
+                    self.style.color = c;
+                }
+                if pick {
+                    self.picking = true;
+                    ui.memory_mut(|m| m.close_popup());
+                }
+            });
+            if self.picking {
+                ui.label(egui::RichText::new(ICON_COLORIZE).size(18.0).color(p.primary)).on_hover_text(crate::i18n::tr("Pipette : cliquer sur l'image"));
             }
         });
+        }
 
-        section(ui, crate::i18n::tr("Épaisseur"));
-        ui.add(egui::Slider::new(&mut self.style.width, 1.0..=40.0).suffix(" px"));
-        section(ui, crate::i18n::tr("Taille du texte"));
-        ui.add(egui::Slider::new(&mut self.style.font_size, 10.0..=120.0).suffix(" px"));
+        // Options utiles pour l'outil (ou la forme sélectionnée) seulement.
+        if ptool.uses_width() {
+            section(ui, crate::i18n::tr("Épaisseur"));
+            ui.add(egui::Slider::new(&mut self.style.width, 1.0..=40.0).suffix(" px"));
+        }
+        if ptool.uses_font() {
+            section(ui, crate::i18n::tr("Taille du texte"));
+            ui.add(egui::Slider::new(&mut self.style.font_size, 10.0..=120.0).suffix(" px"));
+        }
+        match ptool {
+            Tool::Blur => {
+                section(ui, crate::i18n::tr("Intensité du flou"));
+                ui.add(egui::Slider::new(&mut self.style.intensity, 4.0..=48.0).suffix(" px"));
+            }
+            Tool::Magnifier => {
+                section(ui, crate::i18n::tr("Grossissement"));
+                ui.add(egui::Slider::new(&mut self.style.intensity, 1.25..=6.0).fixed_decimals(1).suffix(" ×"));
+            }
+            _ => {}
+        }
 
         ui.add_space(4.0);
-        for (label, val) in [(crate::i18n::tr("Remplissage"), 0), (crate::i18n::tr("Ombre portée"), 1), (crate::i18n::tr("Pointillés"), 2)] {
+        let mut toggles = Vec::new();
+        if ptool.uses_fill() {
+            toggles.push((crate::i18n::tr("Remplissage"), 0));
+        }
+        if ptool.uses_shadow() {
+            toggles.push((crate::i18n::tr("Ombre portée"), 1));
+        }
+
+        if ptool == Tool::Arrow && self.style.arrow_shape == ArrowShape::Line {
+            toggles.push((crate::i18n::tr("Pointe aux deux bouts"), 3));
+        }
+
+        for (label, val) in toggles {
             ui.horizontal(|ui| {
                 ui.label(label);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let v = match val {
                         0 => &mut self.style.filled,
                         1 => &mut self.style.shadow,
-                        _ => &mut self.style.dashed,
+                        2 => &mut self.style.shadow,
+                        _ => &mut self.style.arrow_both,
                     };
                     theme::switch(ui, v);
                 });
             });
+        }
+
+        // Type de trait.
+        let shaped_arrow = ptool == Tool::Arrow && self.style.arrow_shape != ArrowShape::Line;
+        if ptool.uses_dashes() && !shaped_arrow {
+            section(ui, crate::i18n::tr("Type de trait"));
+            ui.horizontal_wrapped(|ui| {
+                for k in LineStyle::ALL {
+                    if theme::filter_chip(ui, k.label(), self.style.line_style == k).clicked() {
+                        self.style.line_style = k;
+                    }
+                }
+            });
+        }
+        // Flou : forme de la zone et effet.
+        if ptool == Tool::Blur {
+            section(ui, crate::i18n::tr("Forme"));
+            ui.horizontal_wrapped(|ui| {
+                for k in AreaShape::ALL {
+                    if theme::filter_chip(ui, k.label(), self.style.blur_shape == k).clicked() {
+                        self.style.blur_shape = k;
+                    }
+                }
+            });
+            section(ui, crate::i18n::tr("Effet"));
+            ui.horizontal_wrapped(|ui| {
+                for k in BlurEffect::ALL {
+                    if theme::filter_chip(ui, k.label(), self.style.blur_effect == k).clicked() {
+                        self.style.blur_effect = k;
+                    }
+                }
+            });
+        }
+        // Tampon : forme du cadre et inclinaison.
+        if ptool == Tool::Stamp {
+            section(ui, crate::i18n::tr("Forme du tampon"));
+            ui.horizontal_wrapped(|ui| {
+                for k in StampShape::ALL {
+                    if theme::filter_chip(ui, k.label(), self.style.stamp_shape == k).clicked() {
+                        self.style.stamp_shape = k;
+                    }
+                }
+            });
+            section(ui, crate::i18n::tr("Orientation"));
+            ui.add(egui::Slider::new(&mut self.style.rotation, -180.0..=180.0).step_by(1.0).suffix(" °"));
+            ui.horizontal_wrapped(|ui| {
+                for v in [-30.0f32, -15.0, 0.0, 15.0, 30.0, 90.0] {
+                    if theme::filter_chip(ui, &format!("{v:+.0}°").replace("+0°", "0°"), (self.style.rotation - v).abs() < 0.5).clicked() {
+                        self.style.rotation = v;
+                    }
+                }
+            });
+        }
+
+        // Flèche : forme, pointe et tracé ; ligne : tracé.
+        if ptool == Tool::Arrow {
+            section(ui, crate::i18n::tr("Forme de la flèche"));
+            ui.horizontal_wrapped(|ui| {
+                for k in ArrowShape::ALL {
+                    if theme::filter_chip(ui, k.label(), self.style.arrow_shape == k).clicked() {
+                        self.style.arrow_shape = k;
+                    }
+                }
+            });
+        }
+        if ptool == Tool::Arrow && self.style.arrow_shape == ArrowShape::Line {
+            section(ui, crate::i18n::tr("Pointe"));
+            ui.horizontal_wrapped(|ui| {
+                for k in ArrowHead::ALL {
+                    if theme::filter_chip(ui, k.label(), self.style.arrow_head == k).clicked() {
+                        self.style.arrow_head = k;
+                    }
+                }
+            });
+        }
+        if ptool == Tool::Line || ptool == Tool::Arrow && self.style.arrow_shape == ArrowShape::Line {
+            section(ui, crate::i18n::tr("Tracé"));
+            ui.horizontal_wrapped(|ui| {
+                for k in Route::ALL {
+                    if theme::filter_chip(ui, k.label(), self.style.route == k).clicked() {
+                        self.style.route = k;
+                    }
+                }
+            });
+        }
+
+        // Tampon : couleurs du texte et du fond (la bordure prend la couleur choisie plus haut).
+        if ptool == Tool::Stamp {
+            section(ui, crate::i18n::tr("Couleurs du tampon"));
+            for (label, which) in [(crate::i18n::tr("Texte"), 0), (crate::i18n::tr("Fond"), 1)] {
+                ui.horizontal(|ui| {
+                    ui.label(label);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let current = if which == 0 { self.style.text_color } else { self.style.fill_color };
+                        let fallback = if which == 0 { self.style.color } else { [255, 255, 255, 140] };
+                        let c = current.unwrap_or(fallback);
+                        let mut c32 = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+                        if current.is_some() && theme::icon_button(ui, ICON_RESTART_ALT, false, crate::i18n::tr("Par défaut")).clicked() {
+                            if which == 0 {
+                                self.style.text_color = None;
+                            } else {
+                                self.style.fill_color = None;
+                            }
+                        } else if egui::widgets::color_picker::color_edit_button_srgba(ui, &mut c32, egui::widgets::color_picker::Alpha::OnlyBlend).changed() {
+                            let v = Some(c32.to_srgba_unmultiplied());
+                            if which == 0 {
+                                self.style.text_color = v;
+                            } else {
+                                self.style.fill_color = v;
+                            }
+                        }
+                    });
+                });
+            }
+        }
+        // Bulle ou tampon redimensionné à la main.
+        if selected.is_some_and(|i| matches!(self.shapes[i].kind, Kind::Bubble(_) | Kind::Stamp(_))) {
+            ui.label(egui::RichText::new(crate::i18n::tr("Glisser la poignée carrée pour changer la taille.")).size(12.0).color(p.on_surface_variant));
+            if self.style.box_size.is_some() && theme::button(ui, ButtonKind::Text, Some(ICON_RESTART_ALT), crate::i18n::tr("Taille automatique")).clicked() {
+                self.style.box_size = None;
+            }
         }
 
         // Bulle : forme de la bulle (outil Bulle ou bulle sélectionnée).
@@ -765,10 +1046,16 @@ impl Editor {
                     self.shapes[i].b = self.shapes[i].a + vec2(w, h);
                 }
                 self.dirty = true;
-                // Les réglages de l'outil ne prennent pas ceux de la forme, sauf la couleur.
-                let color = self.style.color;
-                self.style = tool_style;
-                self.style.color = color;
+                // L'outil de cette forme retient ses réglages (épaisseur, couleur, trait…) pour
+                // les prochaines formes, sans sa taille ni sa pointe de bulle.
+                let t = Tool::of_kind(&self.shapes[i].kind);
+                let remembered = Style { tail: None, box_size: None, ..self.shapes[i].style.clone() };
+                if t == self.tool {
+                    self.style = remembered;
+                } else {
+                    self.style = tool_style;
+                    self.tool_styles.insert(t, remembered);
+                }
             }
         } else {
             if !ui.ctx().input(|i| i.pointer.any_down()) {
@@ -911,7 +1198,7 @@ impl Editor {
             section(ui, crate::i18n::tr("Découpe"));
             ui.label(egui::RichText::new(crate::i18n::tr("Retire une bande de l'image et recolle les deux morceaux.")).size(12.0).color(p.on_surface_variant));
             ui.add_space(4.0);
-            ui.label(crate::i18n::tr("Bande à retirer"));
+            ui.label(crate::i18n::tr("Bande à retirer (suit le sens du glisser)"));
             ui.horizontal_wrapped(|ui| {
                 for (d, label) in [(CutDir::Horizontal, crate::i18n::tr("Horizontale")), (CutDir::Vertical, crate::i18n::tr("Verticale"))] {
                     if theme::filter_chip(ui, label, self.cut_dir == d).clicked() && self.cut_dir != d {
@@ -1079,11 +1366,12 @@ impl Editor {
         });
 
         // Curseur selon l'outil.
-        if resp.hovered() {
+        if resp.hovered() && self.picking {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Cell);
+        } else if resp.hovered() {
             match self.tool {
                 Tool::Select => ui.ctx().set_cursor_icon(egui::CursorIcon::Default),
                 Tool::Text | Tool::Bubble => ui.ctx().set_cursor_icon(egui::CursorIcon::Text),
-                Tool::Picker => ui.ctx().set_cursor_icon(egui::CursorIcon::Cell),
                 _ => crate::theme::crosshair_cursor(ui.ctx()),
             }
         }
@@ -1120,7 +1408,11 @@ impl Editor {
 
         if resp.clicked() {
             if let Some(pos) = resp.interact_pointer_pos() {
-                self.on_click(to_img(pos));
+                if self.picking {
+                    self.pick_color(to_img(pos));
+                } else {
+                    self.on_click(to_img(pos));
+                }
             }
         }
         if resp.double_clicked() {
@@ -1145,6 +1437,13 @@ impl Editor {
                     let c = to_scr(h);
                     painter.circle(c, 6.0, Color32::WHITE, Stroke::new(2.0_f32, p.primary));
                 }
+            }
+        }
+        // Poignée de taille des bulles et tampons sélectionnés (coin bas droit).
+        if let Some(i) = self.selected.filter(|i| *i < self.shapes.len() && Some(*i) != self.editing) {
+            if matches!(self.shapes[i].kind, Kind::Bubble(_) | Kind::Stamp(_)) {
+                let c = to_scr(self.resize_handle(i));
+                painter.rect(Rect::from_center_size(c, vec2(10.0, 10.0)), 2.0, Color32::WHITE, Stroke::new(2.0_f32, p.primary), StrokeKind::Middle);
             }
         }
         // Poignée de la pointe des bulles : bulle sélectionnée ou en cours d'écriture.
@@ -1241,7 +1540,7 @@ impl Editor {
         }
 
         // Aperçu d'outils sans glisser (loupe de la pipette).
-        if self.tool == Tool::Picker {
+        if self.picking {
             if let (Some((x, y)), Some(h)) = (self.hover_px, resp.hover_pos()) {
                 let px = self.composite.get_pixel(x.min(self.composite.width() - 1), y.min(self.composite.height() - 1));
                 let c = Color32::from_rgb(px[0], px[1], px[2]);
@@ -1255,12 +1554,57 @@ impl Editor {
         }
     }
 
+    /// Coin bas droit d'une bulle ou d'un tampon (poignée de taille), en coordonnées de l'image.
+    fn resize_handle(&self, i: usize) -> Pos2 {
+        let s = &self.shapes[i];
+        let (w, h) = render::text_box_size(s);
+        s.a + vec2(w, h)
+    }
+
     fn hit(&self, p: Pos2) -> Option<usize> {
         let tol = 4.0 / self.zoom.max(0.05);
         self.shapes.iter().enumerate().rev().find(|(_, s)| s.hit(p, tol)).map(|(i, _)| i)
     }
 
+    /// Pipette : couleur du pixel cliqué, pour la forme sélectionnée ou l'outil en cours ; la
+    /// transparence actuelle est gardée (surligneur translucide).
+    fn pick_color(&mut self, ip: Pos2) {
+        self.picking = false;
+        let (w, h) = (self.composite.width(), self.composite.height());
+        if ip.x < 0.0 || ip.y < 0.0 || ip.x >= w as f32 || ip.y >= h as f32 {
+            return;
+        }
+        let px = *self.composite.get_pixel(ip.x as u32, ip.y as u32);
+        if let Some(i) = self.selected.filter(|i| *i < self.shapes.len()) {
+            self.push_undo();
+            let a = self.shapes[i].style.color[3];
+            self.shapes[i].style.color = [px[0], px[1], px[2], if a == 0 { 255 } else { a }];
+            let t = Tool::of_kind(&self.shapes[i].kind);
+            let remembered = Style { tail: None, box_size: None, ..self.shapes[i].style.clone() };
+            if t == self.tool {
+                self.style = remembered;
+            } else {
+                self.tool_styles.insert(t, remembered);
+            }
+            self.dirty = true;
+        } else {
+            let a = self.style.color[3];
+            self.style.color = [px[0], px[1], px[2], if a == 0 { 255 } else { a }];
+        }
+    }
+
     fn on_drag_start(&mut self, ip: Pos2, scr: Pos2, to_scr: &dyn Fn(Pos2) -> Pos2) {
+        if self.picking {
+            return;
+        }
+        // Poignée de taille d'une bulle ou d'un tampon sélectionné.
+        if let Some(i) = self.selected.filter(|i| *i < self.shapes.len()) {
+            if matches!(self.shapes[i].kind, Kind::Bubble(_) | Kind::Stamp(_)) && (to_scr(self.resize_handle(i)) - scr).length() < 12.0 {
+                self.push_undo();
+                self.drag = Drag::Resize(i);
+                return;
+            }
+        }
         // Pointe d'une bulle sélectionnée (ou en cours d'écriture) : la déplacer sans la bulle.
         if matches!(self.tool, Tool::Select | Tool::Bubble | Tool::Text) {
             for i in [self.selected, self.editing].into_iter().flatten().filter(|i| *i < self.shapes.len()) {
@@ -1268,6 +1612,27 @@ impl Editor {
                     self.push_undo();
                     self.selected = Some(i);
                     self.drag = Drag::Tail(i);
+                    return;
+                }
+            }
+        }
+        // Outil de dessin et forme active : glisser cette forme la déplace, ses poignées la
+        // redimensionnent ; ailleurs, l'outil dessine une nouvelle forme.
+        if !matches!(self.tool, Tool::Select | Tool::Crop | Tool::Cut | Tool::MoveArea) {
+            if let Some(i) = self.selected.filter(|i| *i < self.shapes.len()) {
+                let s = &self.shapes[i];
+                if s.has_handles() && !matches!(s.kind, Kind::Bubble(_)) {
+                    for (first, h) in [(true, s.a), (false, s.b)] {
+                        if (to_scr(h) - scr).length() < 10.0 {
+                            self.push_undo();
+                            self.drag = Drag::Handle { idx: i, first };
+                            return;
+                        }
+                    }
+                }
+                if s.hit(ip, 4.0 / self.zoom.max(0.05)) {
+                    self.push_undo();
+                    self.drag = Drag::Moving { idx: i, last: ip };
                     return;
                 }
             }
@@ -1300,7 +1665,7 @@ impl Editor {
             }
             Tool::Cut => {
                 let v = if self.cut_dir == CutDir::Horizontal { ip.y } else { ip.x };
-                self.drag = Drag::Cut { start: v };
+                self.drag = Drag::Cut { origin: ip };
                 self.cut = Some((v, v));
             }
             Tool::MoveArea => {
@@ -1316,7 +1681,7 @@ impl Editor {
                     self.area_sel = Some(Rect::from_two_pos(ip, ip));
                 }
             }
-            Tool::Text | Tool::Bubble | Tool::Number | Tool::Stamp | Tool::Picker => {}
+            Tool::Text | Tool::Bubble | Tool::Number | Tool::Stamp => {}
             t => {
                 let kind = match t {
                     Tool::Arrow => Kind::Arrow,
@@ -1357,6 +1722,15 @@ impl Editor {
                 self.drag = Drag::Moving { idx, last: ip };
                 self.dirty = true;
             }
+            Drag::Resize(idx) => {
+                if let Some(s) = self.shapes.get_mut(idx) {
+                    let d = ip - s.a;
+                    s.style.box_size = Some(vec2(d.x.max(20.0), d.y.max(14.0)));
+                    let (w, h) = render::text_box_size(s);
+                    s.b = s.a + vec2(w, h);
+                    self.dirty = true;
+                }
+            }
             Drag::Tail(idx) => {
                 if let Some(s) = self.shapes.get_mut(idx) {
                     s.style.tail = Some(ip - s.a);
@@ -1377,11 +1751,16 @@ impl Editor {
                 let r = Rect::from_two_pos(start, ip).intersect(img);
                 self.crop = Some(Rect::from_min_max(r.min.round(), r.max.round()));
             }
-            Drag::Cut { start } => {
-                let (v, len) = if self.cut_dir == CutDir::Horizontal {
-                    (ip.y, self.base.height() as f32)
+            Drag::Cut { origin } => {
+                // Glisser verticalement : bande horizontale ; horizontalement : bande verticale.
+                let d = ip - origin;
+                if d.length() > 6.0 {
+                    self.cut_dir = if d.y.abs() > d.x.abs() { CutDir::Horizontal } else { CutDir::Vertical };
+                }
+                let (start, v, len) = if self.cut_dir == CutDir::Horizontal {
+                    (origin.y, ip.y, self.base.height() as f32)
                 } else {
-                    (ip.x, self.base.width() as f32)
+                    (origin.x, ip.x, self.base.width() as f32)
                 };
                 let (a, b) = (start.min(v).clamp(0.0, len), start.max(v).clamp(0.0, len));
                 self.cut = Some((a.round(), b.round()));
@@ -1439,7 +1818,7 @@ impl Editor {
                 }
                 self.push_undo();
                 let kind = if self.tool == Tool::Text { Kind::Text(String::new()) } else { Kind::Bubble(String::new()) };
-                self.shapes.push(Shape { kind, a: ip, b: ip, style: Style { tail: None, ..self.style.clone() } });
+                self.shapes.push(Shape { kind, a: ip, b: ip, style: Style { tail: None, box_size: None, ..self.style.clone() } });
                 self.begin_text(self.shapes.len() - 1);
             }
             // Clic sur un numéro ou un tampon existant : il est sélectionné (double-clic : modifié)
@@ -1460,7 +1839,7 @@ impl Editor {
                     None => self.custom_stamp.trim().to_string(),
                 };
                 let text = if text.is_empty() { model::stamps()[0].to_string() } else { text };
-                let mut s = Shape { kind: Kind::Stamp(text), a: ip, b: ip, style: self.style.clone() };
+                let mut s = Shape { kind: Kind::Stamp(text), a: ip, b: ip, style: Style { box_size: None, ..self.style.clone() } };
                 let (w, h) = render::text_box_size(&s);
                 s.a = ip - vec2(w, h) / 2.0;
                 s.b = s.a + vec2(w, h);
@@ -1468,10 +1847,11 @@ impl Editor {
                 self.selected = Some(self.shapes.len() - 1);
                 self.dirty = true;
             }
-            Tool::Picker if inside => {
-                let px = self.composite.get_pixel(ip.x as u32, ip.y as u32);
-                self.style.color = [px[0], px[1], px[2], 255];
-                self.color_chosen = true;
+            // Outil de dessin : un clic sur une forme la sélectionne (glisser la déplace ensuite).
+            t if !matches!(t, Tool::Crop | Tool::Cut | Tool::MoveArea) => {
+                if let Some(h) = self.hit(ip) {
+                    self.selected = Some(h);
+                }
             }
             _ => {}
         }
@@ -1563,38 +1943,178 @@ impl Editor {
         Some(area.center() - img_size * self.zoom / 2.0 + self.pan)
     }
 
+    /// Fenêtre « Redimensionner » : pourcentage, taille exacte en pixels (proportions gardées ou
+    /// non), largeurs courantes ; Annuler ou Échap referme sans rien changer.
     fn resize_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut pct) = self.resize_pct else { return };
-        let mut open = true;
-        let mut apply = false;
-        egui::Window::new(crate::i18n::tr("Redimensionner l'image"))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-            .open(&mut open)
-            .show(ctx, |ui| {
-                ui.add(egui::Slider::new(&mut pct, 10..=400).suffix(" %"));
-                let (w, h) = (self.base.width() * pct / 100, self.base.height() * pct / 100);
-                ui.label(crate::i18n::trf("Nouvelle taille : {0} × {1} px", &[&w, &h]));
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    for v in [25, 50, 75, 150, 200] {
-                        if theme::filter_chip(ui, &format!("{v} %"), pct == v).clicked() {
-                            pct = v;
-                        }
+        let Some(mut st) = self.resize else { return };
+        let p = palette(ctx);
+        let (bw, bh) = (self.base.width(), self.base.height());
+        let ratio = bh as f32 / bw as f32;
+        let (enter, esc) = ctx.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
+        let mut apply = enter;
+        let mut cancel = esc;
+        egui::Area::new(egui::Id::new("resize_scrim")).order(egui::Order::Foreground).fixed_pos(Pos2::ZERO).show(ctx, |ui| {
+            let screen = ctx.screen_rect();
+            let resp = ui.allocate_rect(screen, Sense::click());
+            ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(if p.dark { 140 } else { 90 }));
+            if resp.clicked() {
+                cancel = true;
+            }
+        });
+        egui::Area::new(egui::Id::new("resize_dialog")).order(egui::Order::Tooltip).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(p.surface_high)
+                .corner_radius(CornerRadius::same(28))
+                .inner_margin(Margin::same(24))
+                .shadow(egui::epaint::Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(70) })
+                .show(ui, |ui| {
+                    ui.set_width(380.0);
+                    ui.label(egui::RichText::new(crate::i18n::tr("Redimensionner l'image")).font(theme::medium(20.0)).color(p.on_surface));
+                    ui.label(egui::RichText::new(crate::i18n::trf("Taille actuelle : {0} × {1} px", &[&bw, &bh])).size(12.5).color(p.on_surface_variant));
+                    ui.add_space(14.0);
+
+                    // Pourcentage.
+                    let mut pct = ((st.w as f32 / bw as f32) * 100.0).round() as u32;
+                    ui.spacing_mut().slider_width = 260.0;
+                    if ui.add(egui::Slider::new(&mut pct, 10..=400).suffix(" %")).changed() {
+                        st.w = (bw * pct / 100).max(1);
+                        st.h = (bh * pct / 100).max(1);
                     }
+                    ui.horizontal_wrapped(|ui| {
+                        for v in [25, 50, 75, 150, 200] {
+                            if theme::filter_chip(ui, &format!("{v} %"), pct == v && st.h == (bh * v / 100).max(1)).clicked() {
+                                st.w = (bw * v / 100).max(1);
+                                st.h = (bh * v / 100).max(1);
+                            }
+                        }
+                    });
+                    ui.add_space(12.0);
+
+                    // Taille exacte en pixels.
+                    ui.horizontal(|ui| {
+                        ui.label(crate::i18n::tr("Largeur"));
+                        let rw = ui.add(egui::DragValue::new(&mut st.w).range(1..=20000).suffix(" px"));
+                        ui.add_space(8.0);
+                        ui.label(crate::i18n::tr("Hauteur"));
+                        let rh = ui.add(egui::DragValue::new(&mut st.h).range(1..=20000).suffix(" px"));
+                        if st.keep && rw.changed() {
+                            st.h = ((st.w as f32 * ratio).round() as u32).max(1);
+                        }
+                        if st.keep && rh.changed() {
+                            st.w = ((st.h as f32 / ratio).round() as u32).max(1);
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(crate::i18n::tr("Conserver les proportions"));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if theme::switch(ui, &mut st.keep).changed() && st.keep {
+                                st.h = ((st.w as f32 * ratio).round() as u32).max(1);
+                            }
+                        });
+                    });
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new(crate::i18n::tr("Largeurs courantes")).size(12.5).color(p.on_surface_variant));
+                    ui.horizontal_wrapped(|ui| {
+                        for w in [1920u32, 1280, 1024, 800, 640] {
+                            if theme::filter_chip(ui, &format!("{w} px"), st.w == w).clicked() {
+                                st.w = w;
+                                st.h = ((w as f32 * ratio).round() as u32).max(1);
+                                st.keep = true;
+                            }
+                        }
+                    });
+                    ui.add_space(20.0);
+                    ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 40.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        if theme::button(ui, ButtonKind::Filled, None, crate::i18n::tr("Appliquer")).on_hover_text(crate::i18n::tr("Entrée")).clicked() {
+                            apply = true;
+                        }
+                        if theme::button(ui, ButtonKind::Text, None, crate::i18n::tr("Annuler")).on_hover_text(crate::i18n::tr("Échap")).clicked() {
+                            cancel = true;
+                        }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new(format!("{} × {} px", st.w, st.h)).font(theme::medium(14.0)).color(p.primary));
+                        });
+                    });
                 });
-                ui.add_space(12.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    apply = theme::button(ui, ButtonKind::Filled, None, crate::i18n::tr("Appliquer")).clicked();
-                });
-            });
-        self.resize_pct = Some(pct);
-        if apply {
-            self.resize_pct = None;
-            self.resize(pct);
-        } else if !open {
-            self.resize_pct = None;
+        });
+        if cancel {
+            self.resize = None;
+        } else if apply {
+            self.resize = None;
+            self.resize_to(st.w, st.h);
+        } else {
+            self.resize = Some(st);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Chaque outil garde sa couleur, indépendamment des autres, et la retrouve à la capture
+    /// suivante ; la couleur par défaut ne sert qu'aux outils jamais réglés.
+    #[test]
+    fn reglages_par_outil_gardes() {
+        let img = RgbaImage::new(10, 10);
+        let mut settings = Settings::default();
+        let mut ed = Editor::new(img.clone(), None);
+        ed.load_settings(&settings);
+        assert_eq!(ed.tool, Tool::Arrow);
+        let arrow_color = ed.style.color;
+        ed.set_tool(Tool::Rect);
+        ed.style.color = [251, 140, 0, 255];
+        ed.style.line_style = model::LineStyle::Dashed;
+        ed.set_tool(Tool::Arrow);
+        assert_eq!(ed.style.color, arrow_color, "la flèche garde sa couleur");
+        ed.set_tool(Tool::Rect);
+        ed.store_settings(&mut settings);
+
+        settings.default_color = Some([0, 0, 255, 255]);
+        let mut ed2 = Editor::new(img, None);
+        ed2.load_settings(&settings);
+        assert_eq!(ed2.tool, Tool::Arrow, "premier outil de l'ordre à l'ouverture");
+        ed2.set_tool(Tool::Rect);
+        assert_eq!(ed2.style.color, [251, 140, 0, 255], "rectangle orange retrouvé");
+        assert_eq!(ed2.style.line_style, model::LineStyle::Dashed);
+        ed2.set_tool(Tool::Ellipse);
+        assert_eq!(ed2.style.color, [0, 0, 255, 255], "outil jamais réglé : couleur par défaut");
+        ed2.set_tool(Tool::Arrow);
+        assert_eq!(ed2.style.color, arrow_color);
+
+        // Les réglages passent par le fichier JSON des paramètres.
+        let json = serde_json::to_string(&settings).unwrap();
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.editor_styles.get("Rect").map(|s| s.color), Some([251, 140, 0, 255]));
+    }
+
+    /// Redimensionnement à une taille exacte, proportions libres : l'image et les formes suivent.
+    #[test]
+    fn redimensionner_taille_exacte() {
+        let mut ed = Editor::new(RgbaImage::new(100, 50), None);
+        ed.shapes.push(Shape { kind: Kind::Rect, a: pos2(10.0, 10.0), b: pos2(50.0, 40.0), style: Style::default() });
+        ed.resize_to(200, 25);
+        assert_eq!((ed.base.width(), ed.base.height()), (200, 25));
+        assert_eq!((ed.shapes[0].a, ed.shapes[0].b), (pos2(20.0, 5.0), pos2(100.0, 20.0)));
+        ed.undo();
+        assert_eq!((ed.base.width(), ed.base.height()), (100, 50));
+    }
+
+    /// Ordre des outils : Sélection toujours en premier, le suivant est l'outil par défaut.
+    #[test]
+    fn ordre_des_outils() {
+        let order = vec!["Rect".to_string(), "Select".to_string(), "Inconnu".to_string(), "Rect".to_string(), "Text".to_string()];
+        let v = Tool::ordered(&order);
+        assert_eq!(&v[..3], &[Tool::Select, Tool::Rect, Tool::Text]);
+        assert_eq!(v.len(), Tool::ALL.len());
+        assert_eq!(Tool::default_from(&order), Tool::Rect);
+        assert_eq!(Tool::default_from(&[]), Tool::Arrow);
+        let mut settings = Settings::default();
+        settings.tool_order = order;
+        let mut ed = Editor::new(RgbaImage::new(4, 4), None);
+        ed.load_settings(&settings);
+        assert_eq!(ed.tool, Tool::Rect);
+        assert_eq!(ed.tool_order[0], Tool::Select);
     }
 }

@@ -424,3 +424,80 @@ Défilement automatique • Bouger la souris pour défiler vous-même • Échap
 Faites défiler la page vers le bas, sans aller trop vite, puis Terminer	Desplace la página hacia abajo, sin ir demasiado rápido, y luego Terminar
 Glisser : zone  •  Molette sans relâcher : prolonger vers le bas  •  Clic : fenêtre  •  Entrée : écran entier  •  C : copier la couleur  •  Échap : annuler	Arrastrar: zona  •  Rueda sin soltar: ampliar hacia abajo  •  Clic: ventana  •  Intro: pantalla completa  •  C: copiar el color  •  Esc: cancelar
 Tournez la molette • Relâchez le bouton pour capturer	Gire la rueda • Suelte el botón para capturar
+Appliquer à tous les outils	Aplicar a todas las herramientas
+Capture précédente (Alt+←)	Captura anterior (Alt+←)
+Capture suivante (Alt+→)	Captura siguiente (Alt+→)
+Couleur appliquée à tous les outils	Color aplicado a todas las herramientas
+Couleur par défaut des outils	Color predeterminado de las herramientas
+Couleurs du tampon	Colores del sello
+Fond	Fondo
+Glisser la poignée carrée pour changer la taille.	Arrastre el tirador cuadrado para cambiar el tamaño.
+Grossissement	Aumento
+Intensité du flou	Intensidad del desenfoque
+Par défaut	Predeterminado
+Pas de capture plus ancienne	No hay captura más antigua
+Pas de capture plus récente	No hay captura más reciente
+Pointe aux deux bouts	Punta en ambos extremos
+Pour les outils dont la couleur n'a pas encore été choisie ; chaque outil garde ensuite la sienne	Para las herramientas cuyo color aún no se ha elegido; después, cada herramienta conserva el suyo
+Taille automatique	Tamaño automático
+Texte	Texto
+Tracé coudé	Trazo en ángulo recto
+Pleine	Llena
+Ouverte	Abierta
+Pointue	Afilada
+Ronde	Redonda
+Trait	Trazo
+Effilée	Afinada
+Bloc	Bloque
+Coudé	En ángulo
+Courbe	Curvo
+Forme de la flèche	Forma de la flecha
+Pointe	Punta
+Tracé	Trazado
+Arrondi	Redondeado
+Bande à retirer (suit le sens du glisser)	Franja que quitar (sigue la dirección del arrastre)
+Capture plus ancienne (Alt+→)	Captura más antigua (Alt+→)
+Capture plus récente (Alt+←)	Captura más reciente (Alt+←)
+Continu	Continuo
+Descendre	Bajar
+Effet	Efecto
+Flou doux	Desenfoque suave
+Forme du tampon	Forma del sello
+Forme	Forma
+Le premier outil après Sélection est choisi à l'ouverture de l'éditeur.	La primera herramienta después de Selección se elige al abrir el editor.
+Mixte double	Mixto doble
+Mixte	Mixto
+Monter	Subir
+Ondulé	Ondulado
+Ordre par défaut	Orden predeterminado
+Outils de l'éditeur	Herramientas del editor
+Pixels	Píxeles
+Points	Puntos
+Position dans l'historique (1 : la plus récente)	Posición en el historial (1: la más reciente)
+Rectangle	Rectángulo
+Rond	Redondo
+Tirets	Guiones
+Type de trait	Tipo de trazo
+par défaut	predeterminada
+toujours en premier	siempre la primera
+Étiquette	Etiqueta
+Conserver les proportions	Mantener las proporciones
+Hauteur	Alto
+Largeur	Ancho
+Largeurs courantes	Anchos habituales
+Taille actuelle : {0} × {1} px	Tamaño actual: {0} × {1} px
+Copié dans le presse-papiers  •  {0} ligne(s), {1} caractère(s)	Copiado al portapapeles  •  {0} línea(s), {1} carácter(es)
+Enregistrer…	Guardar…
+Fermer (Échap)	Cerrar (Esc)
+Orientation	Orientación
+Texte copié dans le presse-papiers	Texto copiado al portapapeles
+Cet outil utilise la palette commune : la modifier ici lui donne sa propre palette.	Esta herramienta usa la paleta común: modificarla aquí le da su propia paleta.
+Chaque outil peut avoir sa propre palette ; sinon il utilise la palette commune	Cada herramienta puede tener su propia paleta; si no, usa la paleta común
+Couleur actuelle : cliquer pour en choisir une autre (teinte et transparence)	Color actual: haga clic para elegir otro (tono y transparencia)
+Palette de	Paleta de
+Palette propre à cet outil.	Paleta propia de esta herramienta.
+Tous les outils (palette commune)	Todas las herramientas (paleta común)
+Couleur actuelle : cliquer pour en choisir une autre, ou la prendre dans l'image	Color actual: haga clic para elegir otro, o tómelo de la imagen
+Pipette : cliquer sur l'image pour prendre sa couleur • Échap : annuler	Cuentagotas: haga clic en la imagen para tomar su color • Esc: cancelar
+Pipette : cliquer sur l'image	Cuentagotas: haga clic en la imagen
+Prendre dans l'image (I)	Tomar de la imagen (I)

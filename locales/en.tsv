@@ -424,3 +424,80 @@ Défilement automatique • Bouger la souris pour défiler vous-même • Échap
 Faites défiler la page vers le bas, sans aller trop vite, puis Terminer	Scroll the page down, not too fast, then Finish
 Glisser : zone  •  Molette sans relâcher : prolonger vers le bas  •  Clic : fenêtre  •  Entrée : écran entier  •  C : copier la couleur  •  Échap : annuler	Drag: area  •  Wheel while holding: extend downwards  •  Click: window  •  Enter: full screen  •  C: copy colour  •  Esc: cancel
 Tournez la molette • Relâchez le bouton pour capturer	Turn the wheel • Release the button to capture
+Appliquer à tous les outils	Apply to all tools
+Capture précédente (Alt+←)	Previous capture (Alt+←)
+Capture suivante (Alt+→)	Next capture (Alt+→)
+Couleur appliquée à tous les outils	Colour applied to all tools
+Couleur par défaut des outils	Default tool colour
+Couleurs du tampon	Stamp colours
+Fond	Background
+Glisser la poignée carrée pour changer la taille.	Drag the square handle to change the size.
+Grossissement	Magnification
+Intensité du flou	Blur strength
+Par défaut	Default
+Pas de capture plus ancienne	No older capture
+Pas de capture plus récente	No newer capture
+Pointe aux deux bouts	Arrowhead at both ends
+Pour les outils dont la couleur n'a pas encore été choisie ; chaque outil garde ensuite la sienne	For tools whose colour has not been chosen yet; each tool then keeps its own
+Taille automatique	Automatic size
+Texte	Text
+Tracé coudé	Elbow (right angle)
+Pleine	Solid
+Ouverte	Open
+Pointue	Sharp
+Ronde	Round
+Trait	Line
+Effilée	Tapered
+Bloc	Block
+Coudé	Elbow
+Courbe	Curved
+Forme de la flèche	Arrow shape
+Pointe	Arrowhead
+Tracé	Path
+Arrondi	Rounded
+Bande à retirer (suit le sens du glisser)	Band to remove (follows the drag direction)
+Capture plus ancienne (Alt+→)	Older capture (Alt+→)
+Capture plus récente (Alt+←)	Newer capture (Alt+←)
+Continu	Solid
+Descendre	Move down
+Effet	Effect
+Flou doux	Soft blur
+Forme du tampon	Stamp shape
+Forme	Shape
+Le premier outil après Sélection est choisi à l'ouverture de l'éditeur.	The first tool after Selection is chosen when the editor opens.
+Mixte double	Dash-dot-dot
+Mixte	Dash-dot
+Monter	Move up
+Ondulé	Wavy
+Ordre par défaut	Default order
+Outils de l'éditeur	Editor tools
+Pixels	Pixels
+Points	Dotted
+Position dans l'historique (1 : la plus récente)	Position in the history (1: the newest)
+Rectangle	Rectangle
+Rond	Round
+Tirets	Dashed
+Type de trait	Line type
+par défaut	default
+toujours en premier	always first
+Étiquette	Tag
+Conserver les proportions	Keep proportions
+Hauteur	Height
+Largeur	Width
+Largeurs courantes	Common widths
+Taille actuelle : {0} × {1} px	Current size: {0} × {1} px
+Copié dans le presse-papiers  •  {0} ligne(s), {1} caractère(s)	Copied to the clipboard  •  {0} line(s), {1} character(s)
+Enregistrer…	Save…
+Fermer (Échap)	Close (Esc)
+Orientation	Rotation
+Texte copié dans le presse-papiers	Text copied to the clipboard
+Cet outil utilise la palette commune : la modifier ici lui donne sa propre palette.	This tool uses the common palette: changing it here gives the tool its own palette.
+Chaque outil peut avoir sa propre palette ; sinon il utilise la palette commune	Each tool can have its own palette; otherwise it uses the common palette
+Couleur actuelle : cliquer pour en choisir une autre (teinte et transparence)	Current colour: click to choose another one (hue and transparency)
+Palette de	Palette of
+Palette propre à cet outil.	This tool's own palette.
+Tous les outils (palette commune)	All tools (common palette)
+Couleur actuelle : cliquer pour en choisir une autre, ou la prendre dans l'image	Current colour: click to choose another one, or pick it from the image
+Pipette : cliquer sur l'image pour prendre sa couleur • Échap : annuler	Eyedropper: click the image to pick its colour • Esc: cancel
+Pipette : cliquer sur l'image	Eyedropper: click the image
+Prendre dans l'image (I)	Pick from the image (I)

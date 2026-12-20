@@ -9,6 +9,7 @@ Outil de capture d'écran, d'annotation et d'enregistrement vidéo écrit en Rus
 - Capture de zone prolongée vers le bas à la molette, sans relâcher le bouton (Windows)
 - Coller une image (Ctrl+V) ou glisser des fichiers dans l'espace de travail : ils sont ajoutés au dossier des captures
 - Éditeur : flèches, formes, texte, bulles, surligneur, flou, loupe, numérotation (1, 01, A, a, I, i, α), tampons, recadrage, découpe de bande (droite ou zigzag), déplacement de zone, pipette, nuancier personnalisable
+- Éditeur : flèches (trait, effilée, bloc ; pointe pleine, ouverte, pointue ou ronde, à un ou deux bouts ; tracé droit, coudé ou courbe), 7 types de trait, flou (formes, pixels ou doux), 5 formes de tampon orientables, bulles et tampons redimensionnables, réglages et palette propres à chaque outil, ordre des outils, pipette dans le choix de couleur, redimensionnement à une taille exacte, navigation entre les captures
 - Reconnaissance de texte (OCR)
 - Enregistrement vidéo MP4 / WebM / GIF via FFmpeg, avec micro
 - Historique des captures (sélection multiple par case, épinglage, conservation automatique), raccourcis globaux, icône dans la zone de notification

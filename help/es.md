@@ -51,7 +51,8 @@ Cada herramienta tiene una tecla (sin Ctrl):
 - `V` Selección, `A` Flecha, `L` Línea, `R` Rectángulo, `E` Elipse, `P` Mano alzada.
 - `H` Resaltador, `B` Desenfoque / pixelado, `M` Lupa.
 - `T` Texto, `U` Bocadillo, `N` Numeración, `S` Sello.
-- `C` Recortar, `X` Recortar una franja, `D` Mover una zona, `I` Cuentagotas.
+- `C` Recortar, `X` Recortar una franja, `D` Mover una zona.
+- **Cuentagotas**: en el selector de color del panel derecho (clic en el cuadro de color y luego «Tomar de la imagen»), o la tecla `I`; colorea la forma seleccionada o la herramienta actual.
 Mantener `Mayús` al dibujar da ángulos de 45° (flechas, líneas) o formas regulares (cuadrado, círculo).
 ## Modificar una forma
 - **Seleccionar**: herramienta Selección y clic en la forma. Los tiradores permiten cambiar su tamaño.
@@ -60,7 +61,17 @@ Mantener `Mayús` al dibujar da ángulos de 45° (flechas, líneas) o formas reg
 - **Bocadillos**: cuatro tipos (redondeado, rectangular, ovalado, pensamiento) en el panel derecho. El **tirador de la punta** se arrastra para orientarla o alargarla sin mover el bocadillo; «Punta predeterminada» la recoloca.
 - **Duplicar**: `Ctrl + D`, o el botón «Duplicar» del panel derecho. Un número duplicado toma el número siguiente de la serie.
 - **Modificar el contenido**: **doble clic** en un texto, bocadillo, número o sello (o botón «Modificar el contenido»). Para un número, escriba el nuevo valor (5, e, IV… según el estilo) y pulse `Intro`.
-- **Color, grosor, tamaño del texto, relleno, sombra, discontinuo**: panel derecho, aplicados a la forma seleccionada, o a las siguientes formas si no hay nada seleccionado.
+- **Color, grosor, tamaño del texto, relleno, sombra, discontinuo**: panel derecho, aplicados a la forma seleccionada, o a las próximas formas si no hay nada seleccionado. Solo se muestran las opciones útiles para la herramienta.
+- **Cada herramienta conserva sus ajustes** (color incluido), también en las capturas siguientes: un rectángulo naranja sigue naranja sin cambiar el color de las flechas.
+- **Flecha**: forma (**trazo** de grosor constante, **afinada** o **bloque**), punta (**llena**, **abierta**, **afilada** o **redonda**, en uno o en ambos extremos) y trazado (**recto**, **en ángulo** o **curvo**, también para las líneas).
+- **Desenfoque** y **lupa**: intensidad del desenfoque y aumento ajustables.
+- **Sello**: colores del texto y del fondo a elegir; bocadillos y sellos se **redimensionan** con el tirador cuadrado.
+- **Tipo de trazo**: continuo, guiones, puntos, mixto, mixto doble, ondulado o zigzag (flechas, líneas, rectángulos, elipses, mano alzada).
+- **Desenfoque**: forma de la zona (rectángulo, redondeado, ovalado, redondo) y efecto (píxeles o desenfoque suave). **Sello**: cinco formas de marco (redondeado, rectángulo, ovalado, redondo, etiqueta) y orientación ajustable (control deslizante o −30°, −15°, 0°, 15°, 30°, 90°).
+- **Recortar**: arrastrar en vertical quita una franja horizontal, arrastrar en horizontal una franja vertical.
+- **Forma activa**: con cualquier herramienta, arrastrar la forma seleccionada la mueve; un clic en una forma la selecciona.
+- **Captura más reciente / más antigua**: flechas junto al título (en el sentido del historial: a la izquierda las más recientes), o `Alt + ←` / `Alt + →`.
+- **Redimensionar**: en porcentaje, o a un tamaño exacto en píxeles (con o sin mantener las proporciones, anchos habituales); **Cancelar** o `Esc` cierra sin cambiar nada.
 - **Traer al frente / enviar al fondo** y **eliminar** (`Supr`): botones del panel derecho.
 - **Deshacer / rehacer**: `Ctrl + Z` / `Ctrl + Y`.
 ## Números y sellos
@@ -113,6 +124,7 @@ Las capturas **ancladas** (chincheta en la miniatura) y la abierta en el editor 
 - **Actualizaciones**: búsqueda automática y botón «Buscar ahora».
 - **Apariencia e inicio**: idioma (francés, inglés, español, alemán o el del sistema), tema claro u oscuro, color de énfasis, cierre en el área de notificación, inicio minimizado.
 - **Iniciar al arrancar Windows** (o al abrir sesión en Mac): se activa o desactiva en cualquier momento, aunque se haya elegido en la instalación. El interruptor muestra el estado real.
+- **Herramientas del editor**: orden de las herramientas de la barra; la primera después de Selección se elige al abrir. **Color predeterminado de las herramientas** en «Colores del editor», donde cada herramienta también puede tener **su propia paleta** (el resaltador tiene colores pastel translúcidos).
 
 # Actualizaciones y versión portátil
 ## Actualizaciones

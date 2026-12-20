@@ -354,6 +354,10 @@ pub struct App {
     mic_refresh: Option<Instant>,
     /// Pastille du nuancier en cours de modification dans les Paramètres.
     palette_sel: Option<usize>,
+    /// Palette modifiée dans les Paramètres : commune (`None`) ou celle d'un outil.
+    palette_tool: Option<crate::editor::model::Tool>,
+    /// « Couleurs d'origine » vient d'être demandé : rien à enregistrer pour l'outil.
+    palette_reset: bool,
     palette_hex: (usize, String),
     /// Ctrl+V déjà traité tant que la touche reste enfoncée.
     paste_down: bool,
@@ -551,6 +555,8 @@ impl App {
             audio_devices: Vec::new(),
             mic_refresh: None,
             palette_sel: None,
+            palette_tool: None,
+            palette_reset: false,
             palette_hex: (usize::MAX, String::new()),
             paste_down: false,
             screen_check: Instant::now(),
@@ -850,7 +856,10 @@ impl App {
         match self.settings.after_capture {
             AfterCapture::OpenEditor => {
                 self.close_editor(true);
-                self.editor = Some(Editor::new(img, path));
+                let mut ed = Editor::new(img, path);
+                ed.load_settings(&self.settings);
+                ed.nav = ed.path.as_deref().and_then(crate::workspace::position);
+                self.editor = Some(ed);
                 self.mode = Mode::Editor;
                 self.restore_after_capture = false;
                 self.show_root();
@@ -892,7 +901,10 @@ impl App {
 
     fn open_editor(&mut self, img: RgbaImage, path: Option<PathBuf>) {
         self.close_editor(true);
-        self.editor = Some(Editor::new(img, path));
+        let mut ed = Editor::new(img, path);
+        ed.load_settings(&self.settings);
+        ed.nav = ed.path.as_deref().and_then(crate::workspace::position);
+        self.editor = Some(ed);
         self.mode = Mode::Editor;
     }
 
@@ -902,6 +914,8 @@ impl App {
         if autosave && ed.modified {
             let _ = self.save_editor(&mut ed, None);
         }
+        // Réglages des outils de l'éditeur : gardés pour la prochaine capture.
+        self.settings.save();
         if self.mode == Mode::Editor {
             self.mode = Mode::Workspace;
         }
@@ -933,6 +947,19 @@ impl App {
                     self.close_editor(true);
                     if modified {
                         self.toast(crate::i18n::tr("Modifications enregistrées"));
+                    }
+                    continue;
+                }
+                EditorAction::Newer | EditorAction::Older => {
+                    let older = matches!(a, EditorAction::Older);
+                    let target = ed.path.as_deref().and_then(|p| crate::workspace::neighbor(p, older));
+                    self.editor = Some(ed);
+                    match target {
+                        Some(t) => match image::open(&t) {
+                            Ok(img) => self.open_editor(img.to_rgba8(), Some(t)),
+                            Err(e) => self.toast(crate::i18n::trf("Impossible d'ouvrir l'image : {0}", &[&e])),
+                        },
+                        None => self.toast(if older { crate::i18n::tr("Pas de capture plus ancienne") } else { crate::i18n::tr("Pas de capture plus récente") }),
                     }
                     continue;
                 }
@@ -1141,6 +1168,8 @@ impl App {
                     Ok(t) if t.trim().is_empty() => self.toast(crate::i18n::tr("Aucun texte détecté")),
                     Ok(t) => {
                         let _ = arboard::Clipboard::new().and_then(|mut c| c.set_text(t.clone()));
+                        // Le message « Reconnaissance du texte… » n'a plus lieu d'être.
+                        self.snackbar = None;
                         self.ocr_text = Some(t);
                     }
                     Err(e) => self.toast(crate::i18n::trf("OCR indisponible : {0}", &[&e])),
@@ -1732,7 +1761,34 @@ impl App {
             }
 
             theme::card(ui, crate::i18n::tr("Couleurs de l'éditeur"), ICON_COLOR_LENS, |ui| {
+                theme::setting_row(
+                    ui,
+                    crate::i18n::tr("Couleur par défaut des outils"),
+                    crate::i18n::tr("Pour les outils dont la couleur n'a pas encore été choisie ; chaque outil garde ensuite la sienne"),
+                    |ui| {
+                        if theme::button(ui, ButtonKind::Text, None, crate::i18n::tr("Appliquer à tous les outils")).clicked() {
+                            let c = self.settings.default_color.unwrap_or(crate::editor::model::Style::default().color);
+                            for st in self.settings.editor_styles.values_mut() {
+                                st.color = c;
+                            }
+                            self.settings.default_color = Some(c);
+                            changed = true;
+                            self.toast(crate::i18n::tr("Couleur appliquée à tous les outils"));
+                        }
+                        let c = self.settings.default_color.unwrap_or(crate::editor::model::Style::default().color);
+                        let mut c32 = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+                        if egui::widgets::color_picker::color_edit_button_srgba(ui, &mut c32, egui::widgets::color_picker::Alpha::OnlyBlend).changed() {
+                            self.settings.default_color = Some(c32.to_srgba_unmultiplied());
+                            changed = true;
+                        }
+                    },
+                );
                 changed |= self.palette_editor(ui);
+            });
+            ui.add_space(12.0);
+
+            theme::card(ui, crate::i18n::tr("Outils de l'éditeur"), ICON_HANDYMAN, |ui| {
+                changed |= self.tool_order_editor(ui);
             });
             ui.add_space(12.0);
 
@@ -1827,13 +1883,96 @@ impl App {
         }
     }
 
+    /// Ordre des outils de l'éditeur : Sélection reste en premier ; l'outil suivant est celui
+    /// choisi à l'ouverture de l'éditeur.
+    fn tool_order_editor(&mut self, ui: &mut egui::Ui) -> bool {
+        use crate::editor::model::Tool;
+        let p = palette(ui.ctx());
+        let mut order = Tool::ordered(&self.settings.tool_order);
+        let mut changed = false;
+        ui.label(
+            egui::RichText::new(crate::i18n::tr("Le premier outil après Sélection est choisi à l'ouverture de l'éditeur."))
+                .size(12.5)
+                .color(p.on_surface_variant),
+        );
+        ui.add_space(4.0);
+        let n = order.len();
+        let mut swap: Option<(usize, usize)> = None;
+        for (i, t) in order.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.set_min_height(36.0);
+                ui.label(egui::RichText::new(t.icon()).size(20.0).color(if i == 1 { p.primary } else { p.on_surface_variant }));
+                let label = if i == 1 { format!("{}  •  {}", t.label(), crate::i18n::tr("par défaut")) } else { t.label().to_string() };
+                ui.label(egui::RichText::new(label).color(p.on_surface));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if i == 0 {
+                        ui.label(egui::RichText::new(crate::i18n::tr("toujours en premier")).size(12.0).color(p.on_surface_variant));
+                        return;
+                    }
+                    ui.add_enabled_ui(i + 1 < n, |ui| {
+                        if theme::icon_button(ui, ICON_ARROW_DOWNWARD, false, crate::i18n::tr("Descendre")).clicked() {
+                            swap = Some((i, i + 1));
+                        }
+                    });
+                    ui.add_enabled_ui(i > 1, |ui| {
+                        if theme::icon_button(ui, ICON_ARROW_UPWARD, false, crate::i18n::tr("Monter")).clicked() {
+                            swap = Some((i, i - 1));
+                        }
+                    });
+                });
+            });
+        }
+        if let Some((a, b)) = swap {
+            order.swap(a, b);
+            self.settings.tool_order = order.iter().skip(1).map(|t| t.key()).collect();
+            changed = true;
+        }
+        ui.add_space(4.0);
+        if !self.settings.tool_order.is_empty()
+            && theme::button(ui, ButtonKind::Text, Some(ICON_RESTART_ALT), crate::i18n::tr("Ordre par défaut")).clicked()
+        {
+            self.settings.tool_order.clear();
+            changed = true;
+        }
+        changed
+    }
+
     /// Nuancier des styles : modifier, ajouter, retirer ou réordonner les couleurs.
     fn palette_editor(&mut self, ui: &mut egui::Ui) -> bool {
+        use crate::editor::model::Tool;
         const MAX: usize = 32;
         let mut changed = false;
-        let pal = &mut self.settings.palette;
-        if pal.is_empty() {
-            *pal = crate::editor::model::COLORS.to_vec();
+        // Palette à modifier : commune, ou propre à un outil.
+        let before = self.palette_tool;
+        theme::setting_row(ui, crate::i18n::tr("Palette de"), crate::i18n::tr("Chaque outil peut avoir sa propre palette ; sinon il utilise la palette commune"), |ui| {
+            let name = |t: Option<Tool>| t.map(|t| t.label().split(" (").next().unwrap_or("").to_string()).unwrap_or_else(|| crate::i18n::tr("Tous les outils (palette commune)").to_string());
+            egui::ComboBox::from_id_salt("palette_tool").selected_text(name(self.palette_tool)).width(220.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut self.palette_tool, None, name(None));
+                for t in Tool::ALL.into_iter().filter(|t| t.uses_color() && !matches!(t, Tool::Select)) {
+                    let own = self.settings.tool_palettes.contains_key(&t.key()) || t == Tool::Highlight;
+                    let label = if own { format!("{}  •", name(Some(t))) } else { name(Some(t)) };
+                    ui.selectable_value(&mut self.palette_tool, Some(t), label);
+                }
+            });
+        });
+        if self.palette_tool != before {
+            self.palette_sel = None;
+        }
+        let key = self.palette_tool.map(|t| t.key());
+        let own = key.as_ref().is_some_and(|k| self.settings.tool_palettes.contains_key(k));
+        let mut pal_vec = match &key {
+            Some(k) => self.settings.palette_for(k),
+            None => self.settings.common_palette(),
+        };
+        let pal = &mut pal_vec;
+        if let Some(t) = self.palette_tool {
+            let p = palette(ui.ctx());
+            let note = if own || t == Tool::Highlight {
+                crate::i18n::tr("Palette propre à cet outil.")
+            } else {
+                crate::i18n::tr("Cet outil utilise la palette commune : la modifier ici lui donne sa propre palette.")
+            };
+            ui.label(egui::RichText::new(note).size(12.5).color(p.on_surface_variant));
         }
         if self.palette_sel.is_some_and(|i| i >= pal.len()) {
             self.palette_sel = None;
@@ -1844,9 +1983,18 @@ impl App {
             crate::i18n::tr("Clic : modifier  •  clic droit : retirer  •  + : ajouter"),
             |ui| {
                 if theme::button(ui, theme::ButtonKind::Text, Some(ICON_RESTART_ALT), crate::i18n::tr("Couleurs d'origine")).clicked() {
-                    *pal = crate::editor::model::COLORS.to_vec();
+                    match &key {
+                        // Outil : retour à sa palette d'origine (pastel pour le surligneur, sinon la commune).
+                        Some(k) => {
+                            self.settings.tool_palettes.remove(k);
+                            *pal = self.settings.palette_for(k);
+                        }
+                        None => *pal = crate::editor::model::COLORS.to_vec(),
+                    }
                     self.palette_sel = None;
                     changed = true;
+                    // Outil : sa palette vient d'être retirée, rien à enregistrer.
+                    self.palette_reset = key.is_some();
                 }
             },
         );
@@ -1880,10 +2028,9 @@ impl App {
         if let Some(i) = self.palette_sel {
             ui.add_space(8.0);
             ui.horizontal_top(|ui| {
-                let c = pal[i];
-                let mut c32 = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
-                if egui::widgets::color_picker::color_picker_color32(ui, &mut c32, egui::widgets::color_picker::Alpha::OnlyBlend) {
-                    pal[i] = c32.to_srgba_unmultiplied();
+                let mut c = pal[i];
+                if theme::color_chooser(ui, "nuancier", &mut c, None) {
+                    pal[i] = c;
                     changed = true;
                 }
                 ui.add_space(12.0);
@@ -1925,6 +2072,15 @@ impl App {
                     });
                 });
             });
+        }
+        // Enregistrer la palette modifiée là où elle a été choisie (sauf retour à l'origine).
+        if changed && !std::mem::take(&mut self.palette_reset) {
+            match key {
+                Some(k) => {
+                    self.settings.tool_palettes.insert(k, pal_vec);
+                }
+                None => self.settings.palette = pal_vec,
+            }
         }
         changed
     }
@@ -2562,33 +2718,99 @@ impl App {
         }
     }
 
+    /// Texte reconnu (OCR) : déjà copié ; on peut le corriger, le recopier ou l'enregistrer.
     fn ocr_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut text) = self.ocr_text.clone() else { return };
-        let mut open = true;
-        let mut close = false;
-        egui::Window::new(crate::i18n::tr("Texte extrait"))
-            .collapsible(false)
-            .default_width(520.0)
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-            .open(&mut open)
-            .show(ctx, |ui| {
-                ui.label(egui::RichText::new(crate::i18n::tr("Le texte a été copié dans le presse-papiers.")).color(palette(ctx).on_surface_variant));
-                ui.add_space(8.0);
-                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                    ui.add(egui::TextEdit::multiline(&mut text).desired_width(f32::INFINITY).desired_rows(10));
+        let p = palette(ctx);
+        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let mut close = esc;
+        let mut copy = false;
+        let mut save = false;
+        egui::Area::new(egui::Id::new("ocr_scrim")).order(egui::Order::Foreground).fixed_pos(egui::Pos2::ZERO).show(ctx, |ui| {
+            let screen = ctx.screen_rect();
+            let resp = ui.allocate_rect(screen, egui::Sense::click());
+            ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(if p.dark { 140 } else { 90 }));
+            if resp.clicked() {
+                close = true;
+            }
+        });
+        egui::Area::new(egui::Id::new("ocr_dialog")).order(egui::Order::Tooltip).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(p.surface_high)
+                .corner_radius(CornerRadius::same(28))
+                .inner_margin(Margin::same(24))
+                .shadow(egui::epaint::Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(70) })
+                .show(ui, |ui| {
+                    ui.set_width(560.0);
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(ICON_DOCUMENT_SCANNER).size(24.0).color(p.primary));
+                        ui.label(egui::RichText::new(crate::i18n::tr("Texte extrait")).font(theme::medium(20.0)).color(p.on_surface));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if theme::icon_button(ui, ICON_CLOSE, false, crate::i18n::tr("Fermer (Échap)")).clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                    let lines = text.lines().count().max(1);
+                    let chars = text.chars().count();
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(ICON_CHECK_CIRCLE).size(16.0).color(p.primary));
+                        ui.label(
+                            egui::RichText::new(crate::i18n::trf("Copié dans le presse-papiers  •  {0} ligne(s), {1} caractère(s)", &[&lines, &chars]))
+                                .size(12.5)
+                                .color(p.on_surface_variant),
+                        );
+                    });
+                    ui.add_space(12.0);
+                    // Zone de texte à la taille du texte (entre 3 et 14 lignes), modifiable.
+                    egui::Frame::new()
+                        .fill(p.surface)
+                        .corner_radius(CornerRadius::same(12))
+                        .stroke(egui::Stroke::new(1.0_f32, p.outline_variant))
+                        .inner_margin(Margin::same(10))
+                        .show(ui, |ui| {
+                            egui::ScrollArea::vertical().max_height(330.0).show(ui, |ui| {
+                                ui.add(
+                                    egui::TextEdit::multiline(&mut text)
+                                        .frame(false)
+                                        .desired_width(f32::INFINITY)
+                                        .desired_rows(lines.clamp(3, 14))
+                                        .font(egui::FontId::proportional(14.0)),
+                                );
+                            });
+                        });
+                    ui.add_space(16.0);
+                    ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 40.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        copy = theme::button(ui, ButtonKind::Filled, Some(ICON_CONTENT_COPY), crate::i18n::tr("Copier")).clicked();
+                        save = theme::button(ui, ButtonKind::Tonal, Some(ICON_SAVE), crate::i18n::tr("Enregistrer…")).clicked();
+                        if theme::button(ui, ButtonKind::Text, None, crate::i18n::tr("Fermer")).clicked() {
+                            close = true;
+                        }
+                    });
                 });
-                ui.add_space(12.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if theme::button(ui, ButtonKind::Filled, Some(ICON_CONTENT_COPY), crate::i18n::tr("Copier")).clicked() {
-                        let _ = arboard::Clipboard::new().and_then(|mut c| c.set_text(text.clone()));
-                        close = true;
-                    }
-                    if theme::button(ui, ButtonKind::Text, None, crate::i18n::tr("Fermer")).clicked() {
-                        close = true;
-                    }
-                });
+        });
+        if copy {
+            let _ = arboard::Clipboard::new().and_then(|mut c| c.set_text(text.clone()));
+            self.toast(crate::i18n::tr("Texte copié dans le presse-papiers"));
+            close = true;
+        }
+        if save {
+            let file = crate::diag::in_dialog(|| {
+                rfd::FileDialog::new()
+                    .set_directory(&self.settings.save_dir)
+                    .set_file_name("Texte.txt")
+                    .add_filter(crate::i18n::tr("Texte"), &["txt"])
+                    .save_file()
             });
-        self.ocr_text = if !open || close { None } else { Some(text) };
+            if let Some(f) = file {
+                match std::fs::write(&f, &text) {
+                    Ok(()) => self.toast(crate::i18n::trf("Enregistré : {0}", &[&f.display()])),
+                    Err(e) => self.toast(crate::i18n::trf("Erreur : {0}", &[&e])),
+                }
+            }
+        }
+        self.ocr_text = if close { None } else { Some(text) };
     }
 }
 

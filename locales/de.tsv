@@ -424,3 +424,80 @@ Défilement automatique • Bouger la souris pour défiler vous-même • Échap
 Faites défiler la page vers le bas, sans aller trop vite, puis Terminer	Seite nicht zu schnell nach unten scrollen, dann Fertig
 Glisser : zone  •  Molette sans relâcher : prolonger vers le bas  •  Clic : fenêtre  •  Entrée : écran entier  •  C : copier la couleur  •  Échap : annuler	Ziehen: Bereich  •  Mausrad bei gedrückter Taste: nach unten erweitern  •  Klick: Fenster  •  Eingabe: ganzer Bildschirm  •  C: Farbe kopieren  •  Esc: abbrechen
 Tournez la molette • Relâchez le bouton pour capturer	Mausrad drehen • Taste loslassen, um aufzunehmen
+Appliquer à tous les outils	Auf alle Werkzeuge anwenden
+Capture précédente (Alt+←)	Vorherige Aufnahme (Alt+←)
+Capture suivante (Alt+→)	Nächste Aufnahme (Alt+→)
+Couleur appliquée à tous les outils	Farbe auf alle Werkzeuge angewendet
+Couleur par défaut des outils	Standardfarbe der Werkzeuge
+Couleurs du tampon	Stempelfarben
+Fond	Hintergrund
+Glisser la poignée carrée pour changer la taille.	Den quadratischen Griff ziehen, um die Größe zu ändern.
+Grossissement	Vergrößerung
+Intensité du flou	Stärke der Unschärfe
+Par défaut	Standard
+Pas de capture plus ancienne	Keine ältere Aufnahme
+Pas de capture plus récente	Keine neuere Aufnahme
+Pointe aux deux bouts	Spitze an beiden Enden
+Pour les outils dont la couleur n'a pas encore été choisie ; chaque outil garde ensuite la sienne	Für Werkzeuge, deren Farbe noch nicht gewählt wurde; danach behält jedes Werkzeug seine eigene
+Taille automatique	Automatische Größe
+Texte	Text
+Tracé coudé	Rechtwinklig abknicken
+Pleine	Gefüllt
+Ouverte	Offen
+Pointue	Spitz
+Ronde	Rund
+Trait	Linie
+Effilée	Verjüngt
+Bloc	Block
+Coudé	Abgewinkelt
+Courbe	Gebogen
+Forme de la flèche	Pfeilform
+Pointe	Spitze
+Tracé	Verlauf
+Arrondi	Abgerundet
+Bande à retirer (suit le sens du glisser)	Zu entfernender Streifen (folgt der Ziehrichtung)
+Capture plus ancienne (Alt+→)	Ältere Aufnahme (Alt+→)
+Capture plus récente (Alt+←)	Neuere Aufnahme (Alt+←)
+Continu	Durchgehend
+Descendre	Nach unten
+Effet	Effekt
+Flou doux	Weichzeichnen
+Forme du tampon	Stempelform
+Forme	Form
+Le premier outil après Sélection est choisi à l'ouverture de l'éditeur.	Das erste Werkzeug nach Auswahl ist beim Öffnen des Editors aktiv.
+Mixte double	Strich-Punkt-Punkt
+Mixte	Strich-Punkt
+Monter	Nach oben
+Ondulé	Wellig
+Ordre par défaut	Standardreihenfolge
+Outils de l'éditeur	Editor-Werkzeuge
+Pixels	Pixel
+Points	Gepunktet
+Position dans l'historique (1 : la plus récente)	Position im Verlauf (1: die neueste)
+Rectangle	Rechteck
+Rond	Rund
+Tirets	Gestrichelt
+Type de trait	Linienart
+par défaut	Standard
+toujours en premier	immer zuerst
+Étiquette	Etikett
+Conserver les proportions	Seitenverhältnis beibehalten
+Hauteur	Höhe
+Largeur	Breite
+Largeurs courantes	Übliche Breiten
+Taille actuelle : {0} × {1} px	Aktuelle Größe: {0} × {1} px
+Copié dans le presse-papiers  •  {0} ligne(s), {1} caractère(s)	In die Zwischenablage kopiert  •  {0} Zeile(n), {1} Zeichen
+Enregistrer…	Speichern…
+Fermer (Échap)	Schließen (Esc)
+Orientation	Drehung
+Texte copié dans le presse-papiers	Text in die Zwischenablage kopiert
+Cet outil utilise la palette commune : la modifier ici lui donne sa propre palette.	Dieses Werkzeug nutzt die gemeinsame Palette: Eine Änderung hier gibt ihm eine eigene Palette.
+Chaque outil peut avoir sa propre palette ; sinon il utilise la palette commune	Jedes Werkzeug kann eine eigene Palette haben, sonst nutzt es die gemeinsame
+Couleur actuelle : cliquer pour en choisir une autre (teinte et transparence)	Aktuelle Farbe: klicken, um eine andere zu wählen (Farbton und Transparenz)
+Palette de	Palette für
+Palette propre à cet outil.	Eigene Palette dieses Werkzeugs.
+Tous les outils (palette commune)	Alle Werkzeuge (gemeinsame Palette)
+Couleur actuelle : cliquer pour en choisir une autre, ou la prendre dans l'image	Aktuelle Farbe: klicken, um eine andere zu wählen oder sie aus dem Bild zu nehmen
+Pipette : cliquer sur l'image pour prendre sa couleur • Échap : annuler	Pipette: ins Bild klicken, um die Farbe zu übernehmen • Esc: abbrechen
+Pipette : cliquer sur l'image	Pipette: ins Bild klicken
+Prendre dans l'image (I)	Aus dem Bild nehmen (I)
